@@ -84,6 +84,7 @@ async function fixture(provider) {
   const handler = vm.runInNewContext(`(${handlerSource})`, context);
   const prepareHandler = vm.runInNewContext(`(${prepareSource})`, context);
   const cancelHandler = vm.runInNewContext(`(${cancelSource})`, context);
+  context.__prepare = prepareHandler;
   const data = { tokenId: 'tkn_test_token0001', amount: 16470, currency: 'PEN', email: input.email, checkoutIntentId: prepared.key.id, deviceId: 'device_test0001' };
   return { pay: (extra = {}, uid = 'a') => handler({ ...data, ...extra }, { auth: { uid, token: { email: input.email, firebase: { sign_in_provider: 'password' } } } }), intent, ledger, newCards,
     prepare: (data) => prepareHandler(data, { auth: { uid: 'a', token: { email: input.email } } }), input, context,
@@ -112,6 +113,16 @@ test('preparación REAL aplica S/200 a mobile-v1 y mantiene S/100 al checkout an
   assert.equal(f.ledger.get(modern.intentId).totalesServidor.envio, 15);
   const legacy = await f.prepare({ orderPayload: { numeroPedido: 'WEB-legacy', montoTotal: 149.7, productos: { item: { productoId: 'polo', precio: 149.7, cantidad: 1 } } } });
   assert.equal(legacy.amountPen, 149.7); assert.equal(f.ledger.get('WEB-legacy').totalesServidor.envio, 0);
+});
+test('comprar sin cuenta: una sesión anónima prepara lo de la tienda, sin monedas, cupón, saldo ni creaciones', async () => {
+  const f = await fixture(approved);
+  const anonima = (data) => f.context.__prepare(data, { auth: { uid: 'a', token: { firebase: { sign_in_provider: 'anonymous' } } } });
+  const session = await anonima({ mobileCheckout: f.input });
+  assert.equal(session.totals.total, 164.7);
+  for (const extra of [{ coins: 10 }, { couponCode: 'BIENVENIDA' }, { welcomeBalance: 5 }, { items: [{ designId: 'd1', quantity: 1, size: 'M' }] },
+    { items: [{ comboId: 'c1', miComboId: 'm1', quantity: 1, piezas: [] }] }]) {
+    await assert.rejects(anonima({ mobileCheckout: { ...f.input, requestId: `anonima${Object.keys(extra)[0]}00000001`, ...extra } }), /Inicia sesión para usar/);
+  }
 });
 test('preparación REAL desactivada no genera una intención de cobro', async () => {
   const f = await fixture(approved); f.context.process.env.MOBILE_CHECKOUT_ENABLED = 'false';

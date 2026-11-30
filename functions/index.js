@@ -470,7 +470,16 @@ exports.prepareCheckoutPayment = functions.https.onCall(async (data, context) =>
   let mobile = null;
   if (data && data.mobileCheckout) {
     const uid = requireAuth(context);
-    if (context.auth.token?.firebase?.sign_in_provider === 'anonymous') throw new functions.https.HttpsError('unauthenticated', 'Inicia sesión con tu cuenta.');
+    // Comprar sin cuenta desde la landing de un producto (como la web desde el 24/11, checkoutGuest.js): una sesión
+    // anónima paga lo de la tienda, sin monedas, cupón, saldo de bienvenida ni creaciones o combos de Crear (son de una
+    // cuenta). Las tarjetas guardadas ya las bloquea processCulqiPayment (puedeGuardarTarjetas).
+    if (context.auth.token?.firebase?.sign_in_provider === 'anonymous') {
+      const pedido = data.mobileCheckout;
+      if (pedido.coins || pedido.couponCode || pedido.welcomeBalance
+        || (Array.isArray(pedido.items) && pedido.items.some((item) => item && (item.designId || item.comboId)))) {
+        throw new functions.https.HttpsError('failed-precondition', 'Inicia sesión para usar monedas, cupones o tus creaciones.');
+      }
+    }
     try {
       const key = mobileCheckout.identity(data.mobileCheckout, uid);
       const existing = await db.collection(CHECKOUT_INTENTS_COLLECTION).doc(key.id).get();
@@ -10848,8 +10857,9 @@ exports.getMobileCheckoutStatusSecure = functions.https.onCall(async (data, cont
   // talCual: vende las prendas de Crear con seVendeTalCual como un producto de la tienda (con la talla de su color).
   // giftDelivery: el regalo de una lista de deseos lleva su fecha de entrega, la ocasión y el código de la lista.
   // welcomeBalance: acepta el saldo de bienvenida (semana de bienvenida, primeraCompra.js) en el pago móvil.
+  // guest: acepta comprar sin cuenta (sesión anónima) lo de la tienda, desde la landing de un producto, como la web.
   if (data?.capabilities) return { contract: mobileCheckout.CONTRACT, coupons: true, creations: true, combos: true, coins: true, gifts: true, savedCards: true, whatsapp: true, talCual: true, giftDelivery: true,
-    welcomeBalance: true,
+    welcomeBalance: true, guest: true,
     balance: true, publicKey: /^pk_(test|live)_/.test(process.env.CULQI_PUBLIC_KEY || '') ? process.env.CULQI_PUBLIC_KEY : null,
     enabled: process.env.MOBILE_CHECKOUT_ENABLED === 'true' && /^pk_(test|live)_/.test(process.env.CULQI_PUBLIC_KEY || '') };
   try {

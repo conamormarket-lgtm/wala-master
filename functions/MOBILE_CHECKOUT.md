@@ -14,6 +14,8 @@ El HTML/CSS/JS de `public/mobile-culqi.*` es un tokenizer aislado: no tiene Auth
 
 Menú Culqi: igual que la web, `paymentMethods` habilita tarjeta/Yape, `paymentMethodsSort` incluye ambos y `appearance.menuType` es `sidebar`. No usar la presentación `default`, que no muestra ese selector. El pago está en PEN y Yape no se condiciona al país de entrega. En celulares el método seleccionado inicialmente es tarjeta: desplegar «Método de pago» para elegir Yape. Se comprobó el menú y sus campos con el SDK real, sin ingresar celular/código ni ejecutar un cargo.
 
+**Comprar sin cuenta (30/11/2026):** como el checkout web desde el 24/11 (`checkoutGuest.js`), una sesión anónima puede preparar un pedido mobile-v1 de productos de la tienda desde la landing de un producto: sin monedas, cupón, saldo de bienvenida ni creaciones o combos de Crear (`failed-precondition`). `capabilities` responde `guest: true` para que la app lo ofrezca. Cobro, WhatsApp, estado y cancelar ya aceptaban la sesión anónima; las tarjetas guardadas siguen bloqueadas (`puedeGuardarTarjetas`). Como en la web, el servidor no comprueba que el pedido venga de la landing.
+
 ## Configuración y activación
 
 Variables del entorno Functions (no son variables EXPO_PUBLIC):
