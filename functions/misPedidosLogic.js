@@ -34,7 +34,10 @@ function soloDigitos(v) {
 }
 
 function normCodigo(v) {
-  return String(v == null ? "" : v).trim().replace(/^#/, "").toUpperCase();
+  const codigo = String(v == null ? "" : v).trim().replace(/^#/, "").toUpperCase();
+  // El ERP puede mostrar 13724 aunque guarde 013724. Solo los códigos
+  // completamente numéricos ignoran ceros iniciales, sin convertir a Number.
+  return /^\d+$/.test(codigo) ? codigo.replace(/^0+(?=\d)/, "") : codigo;
 }
 
 /** Clave de negocio del pedido (misma que adminOrders.js / searchOrdersByDniInERP). */
