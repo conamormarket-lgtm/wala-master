@@ -3,6 +3,7 @@
  * Crea la cuenta en el Portal (Auth + Firestore users) si el correo no tiene cuenta.
  * Una sola cuenta por email; contraseña inicial ALEATORIA + enlace de restablecimiento (H-03).
  */
+require('./firebaseRuntimeProject').ensureProjectEnv(process.env);
 const functions = require("firebase-functions");
 const admin = require("firebase-admin");
 const { FieldValue } = require("firebase-admin/firestore"); // robusto en emulador (FieldValue puede ser undefined ahí)
