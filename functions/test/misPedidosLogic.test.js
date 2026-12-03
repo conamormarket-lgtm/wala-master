@@ -135,6 +135,48 @@ check("prueba de vínculo: número de pedido Y teléfono", () => {
   assert.strictEqual(m.pruebaDeVinculo(pedido({ numeroPedido: "PD-K3X9" }), { numeroPedido: "PD-K3X9", telefono: "987654321" }), false);
 });
 
+check("vincula números ERP con o sin ceros iniciales", () => {
+  for (const guardado of ["013724", "13724", 13724]) {
+    const p = pedido({ numeroPedido: guardado, clienteContacto: "+51 987 654 321" });
+    for (const ingresado of ["13724", "013724", "00013724", 13724, " #013724 "]) {
+      assert.strictEqual(m.pruebaDeVinculo(p, { numeroPedido: ingresado, telefono: "987654321" }), true);
+    }
+    assert.strictEqual(m.pruebaDeVinculo(p, { numeroPedido: "13724", telefono: "987654000" }), false);
+    assert.strictEqual(m.pruebaDeVinculo(p, { numeroPedido: "13725", telefono: "987654321" }), false);
+  }
+});
+
+check("conserva los ceros significativos de códigos alfanuméricos", () => {
+  const p = pedido({ numeroPedido: "PD-00123", clienteContacto: "987654321" });
+  assert.strictEqual(m.pruebaDeVinculo(p, { numeroPedido: "#pd-00123", telefono: "987654321" }), true);
+  for (const numeroPedido of ["PD-123", "00123", "123"]) {
+    assert.strictEqual(m.pruebaDeVinculo(p, { numeroPedido, telefono: "987654321" }), false);
+  }
+  const prefijoCero = pedido({ numeroPedido: "00ABC", clienteContacto: "987654321" });
+  assert.strictEqual(m.pruebaDeVinculo(prefijoCero, { numeroPedido: "ABC", telefono: "987654321" }), false);
+});
+
+check("no interpreta formatos numéricos alternativos ni redondea códigos largos", () => {
+  const p = pedido({ numeroPedido: "013724", clienteContacto: "987654321" });
+  for (const numeroPedido of ["", "#", "0", "13724.0", "1.3724e4", "+13724", "13 724", "13724x"]) {
+    assert.strictEqual(m.pruebaDeVinculo(p, { numeroPedido, telefono: "987654321" }), false);
+  }
+  const largo = pedido({ numeroPedido: "09007199254740992", clienteContacto: "987654321" });
+  assert.strictEqual(m.pruebaDeVinculo(largo, { numeroPedido: "9007199254740992", telefono: "987654321" }), true);
+  assert.strictEqual(m.pruebaDeVinculo(largo, { numeroPedido: "9007199254740993", telefono: "987654321" }), false);
+});
+
+check("normaliza también los números alternativos sin cambiar la identidad del pedido", () => {
+  for (const campo of ["portalPseudoOrderId", "pedidoWebId"]) {
+    const p = pedido({ numeroPedido: "PD-ABC", [campo]: "013724", clienteContacto: "987654321" });
+    assert.strictEqual(m.pruebaDeVinculo(p, { numeroPedido: "13724", telefono: "987654321" }), true);
+    assert.strictEqual(m.claveDeNegocio(p), "PD-ABC");
+  }
+  const p = pedido({ numeroPedido: "013724", clienteContacto: "987654321" });
+  assert.strictEqual(m.claveDeNegocio(p), "013724");
+  assert.strictEqual(m.resumenPendiente(p, cuenta()).ref, "pedidos/p1");
+});
+
 check("serializa fechas y quita funciones", () => {
   const ts = { toMillis: () => 1234, seconds: 1 };
   const out = m.serializarParaCliente({ a: ts, b: [{ c: ts }], d: () => 1, e: "x", f: null, g: new Date(5) });
