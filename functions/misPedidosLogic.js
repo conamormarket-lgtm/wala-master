@@ -45,6 +45,14 @@ function claveDeNegocio(p) {
   return (p && (p.numeroPedido || p.portalPseudoOrderId || p.pedidoWebId || p.id)) || null;
 }
 
+// El ERP puede conservar solo el código de origen tras aprobar el pedido.
+// Los pedidos de invitado nuevos llevan un sufijo aleatorio de doce caracteres.
+function esPedidoInvitado(p) {
+  return p?.compraInvitada === true ||
+    [p?.origenPedidoWebId, p?.portalPseudoOrderId, p?.pedidoWebId, p?.numeroPedido]
+      .some((id) => /^PD-[A-Z0-9]+-[A-F0-9]{12}$/.test(id));
+}
+
 function correosDePedido(p) {
   return CAMPOS_CORREO.map((f) => normEmail(p && p[f])).filter(Boolean);
 }
@@ -63,6 +71,11 @@ function telefonosDePedido(p) {
  */
 function motivoDeAcceso(pedido, cuenta) {
   if (!pedido || !cuenta || !cuenta.uid) return null;
+  // Para invitados el vínculo sale exclusivamente de la intención privada.
+  // El correo, teléfono y documento del destinatario pueden ser de otra persona.
+  if (esPedidoInvitado(pedido)) {
+    return cuenta.invitados?.has(pedido._coleccion + "/" + pedido.id) ? "vinculado" : null;
+  }
   if (pedido.buyerUid === cuenta.uid || pedido.userId === cuenta.uid) return "cuenta";
   const vinculados = cuenta.vinculados || new Set();
   const ruta = `${pedido._coleccion}/${pedido.id}`;
@@ -170,6 +183,7 @@ function clasificarPedidos(pedidos, cuenta) {
   const pendientes = [];
   const clavesPendientes = new Set();
   for (const p of candidatos) {
+    if (esPedidoInvitado(p)) continue;
     const c = claveDeNegocio(p);
     if (c && (clavesVisibles.has(c) || clavesPendientes.has(c))) continue;
     if (c) clavesPendientes.add(c);
@@ -231,6 +245,7 @@ function evaluarIntentos(estado, ahoraMs, { max = 5, ventanaMs = 60 * 60 * 1000 
 
 module.exports = {
   COLECCIONES_PEDIDOS,
+  esPedidoInvitado,
   CAMPOS_CORREO,
   normDoc,
   normEmail,

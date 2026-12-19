@@ -1,5 +1,11 @@
 import { useLocation } from 'react-router-dom';
-import { productoLandingDeCompra, rutaCompra } from '../../utils/checkoutOrigin.mjs';
+import ReciboInvitado from '../cuenta/ReciboInvitado';
+import PagoLumi from '../carrito/PagoLumi';
+import { recordarSeguimiento } from '../../services/seguimientoInvitado.mjs';
+import { trackLumiFunnel } from '../../services/analytics/lumiFunnel.js';
+import { LUMI_BRAND_ID } from '../../utils/lumiPayment.mjs';
+import Boton from '../../componentes/kit/Boton';
+import { rutaCompra } from '../../utils/checkoutOrigin.mjs';
 import { funcionesCheckoutInvitado } from '../../services/checkoutGuest';
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -137,7 +143,9 @@ export default function CheckoutDeTienda() {
   const invitacion = useInvitacionReferido();
   const sesion = tieneCuenta(user);
   const location = useLocation();
-  const permitirInvitado = Boolean(productoLandingDeCompra(location));
+  const [deposito, setDeposito] = useState(null);
+  // La clave se mantiene fuera de preparado, que se pasa a las pasarelas y a analítica.
+  const claveInvitado = useRef(null);
   const functionsRef = useRef(null);
   const queryClient = useQueryClient();
   const { bienvenida: estadoBienvenida, cargando: cargandoEstadoBienvenida } = usePrimeraCompra();
@@ -349,7 +357,6 @@ export default function CheckoutDeTienda() {
 
   /* ── Preparar el pago (aún no hay pedido) ── */
   const alPreparar = async (datos) => {
-    if (!sesion && !permitirInvitado) throw new Error('Inicia sesión para pagar.');
     if (!elegidos.length) throw new Error('Selecciona al menos un producto para pagar.');
     const d = datos.direccion || {};
     const extranjero = esExtranjero(d.pais);
@@ -386,6 +393,8 @@ export default function CheckoutDeTienda() {
     try {
       const functionsClient = sesion ? getFunctions() : await funcionesCheckoutInvitado();
       const prepared = await prepareCheckoutPayment(webOrderPayload, functionsClient);
+      if (!sesion && !prepared.guestCode) throw new Error('No recibimos la clave de seguimiento.');
+      claveInvitado.current = prepared.guestCode || null;
       functionsRef.current = functionsClient;
       checkoutIntentId = prepared.intentId;
     } catch (err) {
@@ -444,6 +453,9 @@ export default function CheckoutDeTienda() {
       discount,
       couponCode: cuponAplicado?.code || null,
       montoDeuda: total,
+      envio: shipping,
+      depositoLumi: esPeru && new URLSearchParams(location.search).get('catalogo') === 'lumi' &&
+        elegidos.every((item) => (catalogo.get(item.productId)?.brandId || item.brandId) === LUMI_BRAND_ID),
       waLink,
       waGroups,
       esPeru,
@@ -475,6 +487,7 @@ export default function CheckoutDeTienda() {
         const id = res?.data?.id;
         if (!id) throw new Error('No se recibió el id del pedido.');
         setPreparado((p) => (p ? { ...p, pedidoWebId: id } : p));
+        recordarSeguimiento(datos.numeroPedido, claveInvitado.current);
         await aplicarEfectos(id, 'whatsapp', datos);
         return id;
       })().catch((e) => {
@@ -524,6 +537,7 @@ export default function CheckoutDeTienda() {
         : `Tu pago fue aprobado. Conserva el código ${datos.numeroPedido} mientras terminamos de registrar tu pedido.`);
     }
     setPreparado((p) => (p ? { ...p, pedidoWebId } : p));
+    recordarSeguimiento(datos.numeroPedido, claveInvitado.current);
     await aplicarEfectos(pedidoWebId, metodo, datos);
     setListo({ metodo: metodo === 'culqi' ? 'tarjeta' : metodo, numero: datos.numeroPedido });
   };
@@ -601,7 +615,15 @@ export default function CheckoutDeTienda() {
     ? { titulo: 'No elegiste nada para pagar', texto: 'Vuelve al carrito y marca lo que quieres comprar esta vez.', boton: 'Ir al carrito', url: '/carrito' }
     : undefined;
 
+  const abrirDeposito = () => setDeposito({
+    numero: preparado.numeroPedido, items: preparado.selectedItemsSnapshot,
+    subtotal: preparado.subtotal, envio: preparado.envio, total: preparado.montoDeuda,
+  });
   const pago = preparado ? {
+    onDeposito: preparado.depositoLumi ? async () => {
+      await asegurarPedidoWhatsApp(preparado);
+      abrirDeposito();
+    } : undefined,
     onWhatsApp: alWhatsApp,
     marcas: (preparado.waGroups || []).length > 1 ? preparado.waGroups.map((g, i) => ({ id: String(i), nombre: g.label, cantidad: g.count })) : [],
     usd: (total) => penToUsd(total, fx),
@@ -662,7 +684,12 @@ export default function CheckoutDeTienda() {
       items={filas}
       incompletos={incompletos}
       sesion={sesion}
-      permitirInvitado={permitirInvitado}
+      reciboInvitado={claveInvitado.current && preparado &&
+        <ReciboInvitado numero={preparado.numeroPedido} clave={claveInvitado.current} />}
+      deposito={preparado?.depositoLumi && <>
+        <Boton onClick={abrirDeposito}>Ver cuentas y enviar comprobante</Boton>
+        <PagoLumi resumen={deposito} onCerrar={() => { trackLumiFunnel('payment_close'); setDeposito(null); }} />
+      </>}
       perfil={perfil}
       direcciones={(direcciones || []).map(direccionDesdeFirestore)}
       lugares={LUGARES}
@@ -683,7 +710,6 @@ export default function CheckoutDeTienda() {
       invitacion={invitacion ? { nombre: invitacion.nombre, aceptada: invitacion.tipo === 'invitacion' && invitacion.invitacion === 'aceptada' } : undefined}
       urlCarrito={rutaCompra(location, '/carrito')}
       urlLogin={urlLogin(rutaCompra(location))}
-      urlRegistro={`/registro?redirect=${encodeURIComponent(rutaCompra(location))}`}
       onEntrar={alEntrar}
       vacio={vacio}
     />

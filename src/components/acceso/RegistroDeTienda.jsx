@@ -44,7 +44,7 @@ export default function RegistroDeTienda() {
 
   useEffect(() => {
     if (loading || registrando || !tieneCuenta(user)) return;
-    if (userProfile?._perfilNoCargado) {
+    if (destino === '/cuenta/pedidos' || userProfile?._perfilNoCargado) {
       navigate(destino || '/', { replace: true });
       return;
     }
@@ -70,7 +70,8 @@ export default function RegistroDeTienda() {
     }
     if (error && !cerroGoogle(errorCode)) throw errorDeAuth(error, errorCode);
     if (errorCode === 'auth/cancelled' || !usuarioGoogle) return;
-    navigate('/completar-perfil', destino ? { state: { from: destino } } : undefined);
+    if (destino === '/cuenta/pedidos') navigate(destino, { replace: true });
+    else navigate('/completar-perfil', destino ? { state: { from: destino } } : undefined);
   };
 
   const registrar = async (datos) => {
@@ -109,7 +110,8 @@ export default function RegistroDeTienda() {
   const conSesion = tieneCuenta(user);
   return (
     <PaginaRegistro
-      paso={conSesion ? 2 : 1}
+      desdePedido={destino === '/cuenta/pedidos'}
+      paso={conSesion && destino !== '/cuenta/pedidos' ? 2 : 1}
       correo={conSesion ? user.email : undefined}
       datosIniciales={paisDetectado ? { pais: paisDetectado } : {}}
       paises={PAISES}

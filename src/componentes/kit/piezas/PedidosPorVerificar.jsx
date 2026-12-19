@@ -59,14 +59,14 @@ function FormVincular({ referencia, onVincular }) {
  *  - onYaVerifique(): promesa → true si ya está verificado (refrescarVerificacionCorreo)
  *  - onVincular({ ref, numeroPedido, telefono }): promesa; si falla, su mensaje
  */
-export function PedidosPorVerificar({ pendientes = [], correoVerificado = false, onEnviarVerificacion, onYaVerifique, onVincular }) {
+export function PedidosPorVerificar({ pendientes = [], ofrecerVerificacion = false, correoVerificado = false, onEnviarVerificacion, onYaVerifique, onVincular }) {
   const [abierto, setAbierto] = useState(null);
   const [paso, setPaso] = useState('inicio'); // inicio | enviado
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
-  if (!pendientes.length) return null;
+  if (!pendientes.length && !(ofrecerVerificacion && !correoVerificado)) return null;
   const n = pendientes.length;
-  const conCorreo = !correoVerificado && pendientes.some((p) => p.mismoCorreo);
+  const conCorreo = !correoVerificado && (ofrecerVerificacion || pendientes.some((p) => p.mismoCorreo));
 
   const enviar = async () => {
     setOcupado(true); setError('');
@@ -88,8 +88,8 @@ export function PedidosPorVerificar({ pendientes = [], correoVerificado = false,
     <TarjetaCuenta
       icono={<ShieldCheck />}
       tono="oro"
-      titulo={<Texto>{n === 1 ? 'Tienes 1 pedido por verificar' : `Tienes ${n} pedidos por verificar`}</Texto>}
-      subtitulo={<Texto>Coinciden con tu documento, pero aún no podemos confirmar que son tuyos. Por tu seguridad, solo te mostramos la fecha y la fase.</Texto>}
+      titulo={<Texto>{!n ? '¿Compraste sin cuenta?' : n === 1 ? 'Tienes 1 pedido por verificar' : `Tienes ${n} pedidos por verificar`}</Texto>}
+      subtitulo={n > 0 && <Texto>Coinciden con tu documento, pero aún no podemos confirmar que son tuyos. Por tu seguridad, solo te mostramos la fecha y la fase.</Texto>}
     >
       {conCorreo && (
         <Aviso
@@ -105,8 +105,8 @@ export function PedidosPorVerificar({ pendientes = [], correoVerificado = false,
           )}
         >
           <Texto>{paso === 'inicio'
-            ? 'Algunos se hicieron con el correo de tu cuenta. Verifícalo y aparecerán completos.'
-            : 'Te enviamos un enlace a tu correo. Ábrelo y luego toca «Ya lo verifiqué».'}</Texto>
+            ? 'Abre el enlace que recibiste al registrarte y tus compras aparecerán aquí. Si no lo encuentras, puedes solicitar otro.'
+            : 'Abre el enlace de tu correo. Al volver, tus pedidos se actualizarán automáticamente.'}</Texto>
         </Aviso>
       )}
       {error && <Aviso tipo="error" compacto><Texto>{error}</Texto></Aviso>}

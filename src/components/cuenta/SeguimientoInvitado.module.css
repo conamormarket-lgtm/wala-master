@@ -1,0 +1,40 @@
+.panel, .recibo {
+  display: grid;
+  gap: 1rem;
+  width: min(100%, 32rem);
+  box-sizing: border-box;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: 6px 24px 24px;
+  padding: clamp(1rem, 4vw, 2rem);
+  text-align: left;
+}
+.panel { margin: clamp(1rem, 5vw, 4rem) auto; width: min(calc(100% - 2rem), 32rem); }
+.panel h1, .panel h2, .panel p, .recibo p { margin: 0; line-height: 1.4; }
+.panel h1, .panel h2 { font-family: var(--fuente-marca); font-size: 1.6rem; font-weight: 900; }
+.panel p, .recibo p { color: var(--color-text-muted); }
+.panel form, .panel label, .resultado { display: grid; gap: 0.75rem; }
+.panel label { gap: 0.35rem; font-weight: 700; }
+.panel input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  background: var(--color-surface);
+  color: inherit;
+  border: 1px solid var(--color-border);
+  padding: 0.8rem;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+}
+.panel input:focus-visible { outline: 2px solid #8957dc; }
+.panel [role="alert"] { color: var(--color-error, #b62a46); }
+.panel footer { padding-top: 1rem; border-top: 1px solid var(--color-border); display: grid; gap: 0.7rem; }
+.recibo { padding: 1rem; text-align: center; background: color-mix(in srgb, #a78bfa 9%, var(--color-surface)); }
+.recibo code { font-weight: bold; font-size: 1rem; overflow-wrap: anywhere; user-select: all; }
+.acciones { display: flex; gap: .5rem; justify-content: center; flex-wrap: wrap; }
+.resultado { padding: 1rem; border-radius: 16px; background: color-mix(in srgb, #a78bfa 10%, var(--color-surface)); }
+.resultado h2 { font-size: 1.35rem; }
+.resultado strong { overflow-wrap: anywhere; }

@@ -75,7 +75,7 @@ function ResumenDatos({ datos, paises }) {
  *  - urlLogin · urlTerminos · urlPrivacidad
  */
 export function PaginaRegistro({
-  paso: pasoInicial = 1, onCrearCuenta, onGoogle, onRegistrar, datosIniciales = {}, correo: correoCuenta,
+  paso: pasoInicial = 1, desdePedido = false, onCrearCuenta, onGoogle, onRegistrar, datosIniciales = {}, correo: correoCuenta,
   paises = PERU,
   urlLogin = '/login', urlTerminos = '/terminos-y-condiciones', urlPrivacidad = '/politicas-privacidad',
 }) {
@@ -112,8 +112,7 @@ export function PaginaRegistro({
     setCargando('correo');
     try {
       await onCrearCuenta?.({ correo: correo.trim().toLowerCase(), contrasena });
-      setSentido('adelante');
-      setPaso(2);
+      if (!desdePedido) { setSentido('adelante'); setPaso(2); }
     } catch (err) {
       setError(mensaje(err, 'No pudimos crear tu cuenta. Inténtalo de nuevo.'));
     } finally {
@@ -158,10 +157,10 @@ export function PaginaRegistro({
   if (paso === 1) {
     return (
       <MarcoAcceso
-        panel={{ titulo: 'Crea tu cuenta', texto: 'En un minuto: tu correo, una contraseña y los datos para tus pedidos.', beneficios: BENEFICIOS.registro }}
+        panel={{ titulo: 'Crea tu cuenta', texto: desdePedido ? 'Usa tu correo de compra para reunir tus pedidos.' : 'En un minuto: tu correo, una contraseña y los datos para tus pedidos.', beneficios: BENEFICIOS.registro }}
         titulo="Crear cuenta"
-        texto="Tu correo y una contraseña."
-        arriba={avance}
+        texto={desdePedido ? 'Te enviaremos un enlace para verificar tu correo. Tus pedidos se vincularán automáticamente.' : 'Tu correo y una contraseña.'}
+        arriba={desdePedido ? null : avance}
         pie={<><Texto>¿Ya tienes cuenta?</Texto> <Enlace to={urlLogin} className={s.enlace}><Texto>Inicia sesión</Texto></Enlace></>}
       >
         <form key="p1" className={[s.formulario, sentido === 'atras' ? s.entraAtras : s.entraAdelante].join(' ')} onSubmit={crear} noValidate>
@@ -210,7 +209,7 @@ export function PaginaRegistro({
           </div>
           {error && <Aviso tipo="error" compacto>{error}</Aviso>}
           <Boton type="submit" bloque tamano="lg" cargando={cargando === 'correo'} disabled={cargando === 'google'} iconoFin={<ArrowRight aria-hidden="true" />}>
-            <Texto>Siguiente</Texto>
+            <Texto>{desdePedido ? 'Crear cuenta y verificar correo' : 'Siguiente'}</Texto>
           </Boton>
         </form>
         {onGoogle && (

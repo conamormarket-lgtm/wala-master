@@ -1,4 +1,6 @@
 import React, { lazy, Suspense } from 'react';
+import { useLocation } from 'react-router-dom';
+import { leerDestino } from '../utils/rutaPrivada';
 import useLoViejo from '../hooks/useLoViejo';
 import LoginDeTienda from '../components/acceso/LoginDeTienda';
 
@@ -12,7 +14,8 @@ const LoginViejo = lazy(() => import('./LoginViejo'));
  */
 const LoginPage = () => {
   const accesoViejo = useLoViejo('acceso');
-  if (!accesoViejo) return <LoginDeTienda />;
+  const desdePedido = leerDestino(useLocation()) === '/cuenta/pedidos';
+  if (!accesoViejo || desdePedido) return <LoginDeTienda />;
   return (
     <Suspense fallback={null}>
       <LoginViejo />

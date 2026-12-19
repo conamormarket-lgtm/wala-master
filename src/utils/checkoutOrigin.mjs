@@ -14,6 +14,8 @@ export function productoLandingDeCompra(location = {}) {
 export function rutaCompra(location, destino = '/checkout') {
   // Preserve the explicit catalog origin after opening a product from Lumi.
   if (isLumiProduct(location)) return LUMI_CART_ROUTE;
+  if (/^\/(checkout|carrito)\/?$/.test(location?.pathname || '') &&
+    new URLSearchParams(location.search).get('catalogo') === 'lumi') return destino + '?catalogo=lumi';
   const id = productoLandingDeCompra(location);
   return id ? `${destino}?${new URLSearchParams({ landing: id })}` : destino;
 }

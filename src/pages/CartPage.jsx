@@ -3,6 +3,8 @@ import { useLocation } from 'react-router-dom';
 import { productoLandingDeCompra } from '../utils/checkoutOrigin.mjs';
 import { isLumiCart } from '../utils/catalogLanding.mjs';
 import { useCart } from '../contexts/CartContext';
+import { useAuth } from '../contexts/AuthContext';
+import { tieneCuenta } from '../utils/rutaPrivada';
 import useLoViejo from '../hooks/useLoViejo';
 import CarritoDeTienda from '../components/carrito/CarritoDeTienda';
 // Fondo de marca suave (presentacional; la lógica del carrito vive en <Cart/>).
@@ -19,8 +21,9 @@ const CartPage = () => {
   // Paso 6 de la migración: el carrito del kit. carritoViejo vuelve a Cart.jsx.
   const carritoViejo = useLoViejo('carrito');
   const location = useLocation();
+  const { user } = useAuth();
 
-  if (!carritoViejo || productoLandingDeCompra(location) || isLumiCart(location)) return <CarritoDeTienda />;
+  if (!tieneCuenta(user) || !carritoViejo || productoLandingDeCompra(location) || isLumiCart(location)) return <CarritoDeTienda />;
 
   return (
     <div className={styles.container}>

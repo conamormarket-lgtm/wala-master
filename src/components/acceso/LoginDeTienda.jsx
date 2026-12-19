@@ -28,7 +28,7 @@ export default function LoginDeTienda() {
 
   useEffect(() => {
     if (loading || !tieneCuenta(user)) return;
-    if (userProfile?._perfilNoCargado) {
+    if (destino === '/cuenta/pedidos' || userProfile?._perfilNoCargado) {
       navigate(destino || '/', { replace: true });
       return;
     }

@@ -130,6 +130,7 @@ const ComboCrearPage = lazy(() => import('./pages/Crear/ComboCrearPage'));
 const VerDisenoPage = lazy(() => import('./pages/Crear/VerDisenoPage'));
 const CreacionPage = lazy(() => import('./pages/Crear/CreacionPage'));
 const ComunidadPage = lazy(() => import('./pages/Comunidad/ComunidadPage'));
+const SeguimientoInvitado = lazy(() => import('./pages/SeguimientoInvitado'));
 const CartPage = lazy(() => import('./pages/CartPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const RegisterPage = lazy(() => import('./pages/RegisterPage'));
@@ -302,6 +303,11 @@ const GlobalLayout = ({ children }) => {
   const landingCatalogo = isLumiCatalogLandingPath(location.pathname);
   const carritoLumi = isLumiCart(location);
   const sinNavegacion = landingProducto || checkoutLanding || landingCatalogo || carritoLumi;
+  // Evitar que la barra fija o los flotantes tapen la confirmación y el
+  // registro desde el recibo en pantallas pequeñas.
+  const enCompra = /^\/(checkout|seguimiento)\/?$/.test(location.pathname) ||
+    (/^\/(login|registro)\/?$/.test(location.pathname) &&
+      new URLSearchParams(location.search).get('redirect') === '/cuenta/pedidos');
   const { isEditModeActive } = useVisualEditor();
   // Páginas que van solas, sin la cabecera, el pie ni los flotantes: la landing
   // de Regalos con amor y el Link en bio (/l/:slug, la página de la bio de las
@@ -368,9 +374,9 @@ const GlobalLayout = ({ children }) => {
       </main>
 
       {!carritoLumi && <Suspense fallback={null}><Footer /></Suspense>}
-      {!sinNavegacion && <BarraInferiorDeTienda />}
+      {!sinNavegacion && !enCompra && <BarraInferiorDeTienda />}
 
-      {!checkoutLanding && !landingCatalogo && !carritoLumi && <FlotantesDeLaTienda />}
+      {!enCompra && !landingCatalogo && !carritoLumi && <FlotantesDeLaTienda />}
 
       <Suspense fallback={null}><FirebaseWarning /></Suspense>
 
@@ -467,6 +473,7 @@ function App() {
                                   <Route path="/descargar" element={<AppRedirect />} />
                                   <Route path="/pago-rapido/:id" element={<PagoRapidoPage />} />
 
+                                  <Route path="/seguimiento" element={<SeguimientoInvitado />} />
                                   <Route path="/pedidos" element={<Navigate to="/cuenta/pedidos" replace />} />
 
                                   <Route path="/cuenta" element={<CuentaLayout />}>

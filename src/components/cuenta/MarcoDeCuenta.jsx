@@ -1,5 +1,5 @@
 import React from 'react';
-import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { logout } from '../../services/firebase/auth';
 import { IrALogin } from '../RutaPrivada/RutaPrivada';
@@ -18,7 +18,7 @@ import { nombreDeNivel } from '../../constants/tiers';
  * Igual que antes:
  *  - mientras carga la sesión, el esqueleto de la sección;
  *  - sin cuenta, la bienvenida en /cuenta y el login en cada sección;
- *  - Mis pedidos sin documento ni teléfono va a "Completar perfil" y vuelve;
+ *  - con cuenta los pedidos también se buscan por correo verificado sin DNI;
  *  - el aviso "Te faltan tu documento…" con "Completar" (vuelve aquí).
  */
 export default function MarcoDeCuenta() {
@@ -35,12 +35,6 @@ export default function MarcoDeCuenta() {
       return <PaginaCuentaInvitado urlLogin={urlLogin('/cuenta')} urlRegistro={`/registro?redirect=${encodeURIComponent('/cuenta')}`} />;
     }
     return <IrALogin />;
-  }
-
-  // Mis pedidos necesita el documento y el teléfono: se completan y se vuelve aquí.
-  const enPedidos = ruta === '/cuenta/pedidos' || ruta.startsWith('/cuenta/pedidos/');
-  if (profileIncomplete && enPedidos) {
-    return <Navigate to="/completar-perfil" replace state={{ from: location.pathname }} />;
   }
 
   const usuario = {
@@ -60,10 +54,10 @@ export default function MarcoDeCuenta() {
       grupos={grupos}
       activo={ruta}
       onCerrarSesion={cerrarSesion}
-      perfilIncompleto={Boolean(profileIncomplete)}
+      perfilIncompleto={Boolean(profileIncomplete) && !ruta.startsWith('/cuenta/pedidos')}
       estadoCompletar={{ from: location.pathname }}
     >
-      <Outlet />
+      <Outlet key={user.uid} />
     </MarcoCuenta>
   );
 }

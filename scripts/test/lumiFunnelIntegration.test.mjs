@@ -27,7 +27,7 @@ test('adaptador real: sesión existente, exclusión admin y rutas explícitas de
     '../../utils/catalogLanding.mjs': routes, './lumiFunnel.mjs': funnel,
     '../firebase/firestore': { createDocument: async (collection, data) => { docs.push({ collection, data }); return { id: 'saved' }; } },
     './tracker': { debeRegistrarAnalitica: () => allowed, ensureAnalyticsSession: async () => 'session', getAnonymousId: () => 'browser', getClientType: () => 'WEB' },
-  }, { window });
+  }, { window, URLSearchParams });
   const visit = async (step, path) => {
     window.location = new URL(path, 'https://www.wala.pe'); api.trackLumiFunnel(step);
     await new Promise(resolve => setImmediate(resolve));
@@ -44,8 +44,8 @@ test('adaptador real: sesión existente, exclusión admin y rutas explícitas de
   await visit('product', '/producto/anua?catalogo=lumi');
   await visit('add', '/producto/anua?catalogo=lumi');
   await visit('cart', '/carrito?catalogo=lumi');
-  await visit('payment', '/carrito?catalogo=lumi');
-  await visit('whatsapp', '/carrito?catalogo=lumi');
+  await visit('payment', '/checkout?catalogo=lumi');
+  await visit('whatsapp', '/checkout?catalogo=lumi');
   assert.equal(docs.length, 6);
   assert.ok(docs.every(d => d.collection === 'analytics_events' && d.data.sessionId === 'session'));
   assert.equal(funnel.aggregateLumiFunnel(docs.map(d => d.data)).total.whatsapp, 1);

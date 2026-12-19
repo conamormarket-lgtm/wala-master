@@ -27,13 +27,20 @@ export default function PedidosDeCuenta() {
   const dni = userProfile?.dni ? String(userProfile.dni).trim() : '';
   const uid = user?.uid || undefined;
   const { loading, error, data, buscar, recargar } = usePedidos(dni, uid);
-  const [pedido, setPedido] = useState(false);
+  const [consultado, setConsultado] = useState(null);
 
   useEffect(() => {
-    if (!user || (!dni && !cargandoSesion) || pedido) return;
-    setPedido(true);
+    if (!uid || cargandoSesion || consultado === uid) return;
+    setConsultado(uid);
     buscar(dni, uid);
-  }, [user, dni, uid, pedido, buscar, cargandoSesion]);
+  }, [dni, uid, consultado, buscar, cargandoSesion]);
+
+  useEffect(() => {
+    if (!uid || data?.emailVerificado) return undefined;
+    const actualizar = () => recargar();
+    window.addEventListener('wala:correo-verificado', actualizar);
+    return () => window.removeEventListener('wala:correo-verificado', actualizar);
+  }, [uid, data, recargar]);
 
   const crudos = useMemo(() => data?.pedidos ?? [], [data]);
   const ids = useMemo(() => productosSinFoto(crudos), [crudos]);
@@ -52,6 +59,7 @@ export default function PedidosDeCuenta() {
   // El kit espera promesas que fallan con su mensaje; los servicios devuelven { error }.
   const porVerificar = {
     pendientes,
+    ofrecerVerificacion: Boolean(user?.email && data),
     correoVerificado: data?.emailVerificado === true,
     onEnviarVerificacion: async () => {
       const { error: err, errorCode, yaVerificado } = await enviarVerificacionCorreo();
@@ -75,11 +83,9 @@ export default function PedidosDeCuenta() {
     <PaginaPedidos
       pedidos={pedidos}
       porVerificar={porVerificar}
-      cargando={cargandoSesion || (loading && !data) || (Boolean(dni) && !pedido)}
+      cargando={cargandoSesion || (loading && !data) || consultado !== uid}
       error={error}
       onReintentar={() => recargar()}
-      // El marco ya manda a completar el perfil; esto queda por si acaso.
-      sinDocumento={Boolean(user && userProfile) && !dni}
       urlTienda="/tienda"
     />
   );

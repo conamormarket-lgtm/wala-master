@@ -137,6 +137,20 @@ function getErpDb() {
 // de un pago aprobado. WhatsApp crea el pedido directamente desde el frontend al
 // pulsar su botón, por lo que nunca utiliza esta rutina de finalización pagada.
 const CHECKOUT_INTENTS_COLLECTION = "checkout_payment_intents";
+const { prepararInvitado, servicioInvitados } = require("./guestOrders");
+const invitados = servicioInvitados({
+  db, coleccion: CHECKOUT_INTENTS_COLLECTION,
+  buscar: (numero) => buscarPedidoPorCodigoWeb(getErpDb() || db, numero),
+});
+exports.consultarPedidoInvitado = functions.https.onCall(invitados.consultar);
+// Sin proveedor configurado, la clave de la pantalla y la vinculación
+// por Firebase Auth funcionan igual. El correo nunca bloquea el pago.
+const correoInvitados = functions.runWith(process.env.GUEST_MAIL_FROM ? { secrets: ["RESEND_API_KEY"] } : {});
+exports.solicitarCodigoPedido = correoInvitados.https.onCall(invitados.recuperar);
+if (process.env.GUEST_MAIL_FROM) {
+  exports.confirmarPedidoInvitado = correoInvitados.firestore
+    .document(CHECKOUT_INTENTS_COLLECTION + "/{id}").onUpdate(invitados.confirmar);
+}
 
 function checkoutOrderId(orderPayload) {
   return String(orderPayload && (orderPayload.portalPseudoOrderId || orderPayload.numeroPedido) || "")
@@ -277,7 +291,7 @@ async function readCheckoutIntent(intentId, context, { exigirVigente = false } =
   const snap = await db.collection(CHECKOUT_INTENTS_COLLECTION).doc(id).get();
   if (!snap.exists) throw new functions.https.HttpsError("not-found", "La intención de pago no existe.");
   const intent = snap.data() || {};
-  if (context && context.auth && intent.uid && intent.uid !== context.auth.uid) {
+  if (context && intent.uid && intent.uid !== context.auth?.uid) {
     throw new functions.https.HttpsError("permission-denied", "Esta intención pertenece a otro usuario.");
   }
   if (exigirVigente) exigirIntencionCobrable(intent);
@@ -511,7 +525,12 @@ exports.prepareCheckoutPayment = functions.https.onCall(async (data, context) =>
     throw new functions.https.HttpsError("invalid-argument", "El checkout no tiene un código o monto válido.");
   }
   const uid = context.auth ? context.auth.uid : null;
+  const invitadoWeb = !mobile && context.auth?.token?.firebase?.sign_in_provider === "anonymous";
+  const invitado = invitadoWeb ? prepararInvitado(intentId, orderPayload) : null;
   const monedasPedidas = Math.max(0, Number(orderPayload.descuentoMonedas) || 0);
+  if (invitado && (monedasPedidas || orderPayload.cuponCode || orderPayload.saldoBienvenida)) {
+    throw new functions.https.HttpsError("failed-precondition", "Inicia sesión para usar beneficios de tu cuenta.");
+  }
   if (monedasPedidas > 0 && !uid) {
     throw new functions.https.HttpsError("failed-precondition", "Inicia sesión para usar tus monedas.");
   }
@@ -530,6 +549,8 @@ exports.prepareCheckoutPayment = functions.https.onCall(async (data, context) =>
       if (existing.uid && (!context.auth || existing.uid !== context.auth.uid)) {
         throw new functions.https.HttpsError("permission-denied", "La intención ya pertenece a otro usuario.");
       }
+      // No entregar una segunda clave que no coincida con la huella ya guardada.
+      if (invitado) throw new functions.https.HttpsError("already-exists", "Vuelve a preparar tu pedido.");
       if (mobile && existing.mobile?.requestHash !== mobile.key.hash) throw new functions.https.HttpsError('failed-precondition', 'El intento ya se preparó con otros datos.');
       return;
     }
@@ -655,6 +676,7 @@ exports.prepareCheckoutPayment = functions.https.onCall(async (data, context) =>
     const { referido: _referidoDelCliente, saldoBienvenida: _saldoDelCliente, ...payloadCliente } = pagos.limpiarPayloadCliente(orderPayload);
     const payloadGuardado = {
       ...payloadCliente,
+      ...(invitado ? { clienteCorreo: invitado.registro.email, compraInvitada: true } : {}),
       ...(referido ? { referido } : {}),
       ...(uid ? { userId: uid } : {}),
       ...(cuponMovil ? { montoTotal: cobro.cobroPen, costoEnvio: envio, descuentoCupon } : {}),
@@ -672,6 +694,7 @@ exports.prepareCheckoutPayment = functions.https.onCall(async (data, context) =>
     t.create(ref, {
       uid,
       ...(mobile ? { mobile: mobileMeta } : {}),
+      ...(invitado ? { guest: invitado.registro } : {}),
       status: "prepared",
       amountPen: montoCobro,
       cobro,
@@ -713,7 +736,7 @@ exports.prepareCheckoutPayment = functions.https.onCall(async (data, context) =>
   const guardada = await ref.get();
   const cobro = (guardada.exists && guardada.data().cobro) || null;
   if (mobile) return mobileCheckoutResponse(intentId, guardada.data());
-  return { success: true, intentId, amountPen, cobro };
+  return { success: true, intentId, amountPen, cobro, ...(invitado ? { guestCode: invitado.clave } : {}) };
 });
 
 /**
@@ -1077,6 +1100,7 @@ exports.crearSolicitudWhatsappSecure = functions.https.onCall(async (data, conte
           portalPseudoOrderId: payload.portalPseudoOrderId || payload.numeroPedido || orderId,
           pedidoWebId: orderId,
           buyerUid: checkout.intent.uid || null,
+          ...(checkout.intent.guest ? { compraInvitada: true } : {}),
           dni: docNorm || null,
           dniRaw: docRaw || null,
           clienteNumeroDocumento: docNorm || null,
@@ -1142,6 +1166,7 @@ async function escribirEspejoPagado({ orderId, payload, uid, pago, montos }) {
       portalPseudoOrderId: payload.portalPseudoOrderId || numeroPedido,
       pedidoWebId: orderId,
       buyerUid: uid,
+      ...(payload.compraInvitada ? { compraInvitada: true } : {}),
       dni: docNorm || null,
       dniRaw: payload.dniRaw || payload.clienteNumeroDocumento || payload.dni || null,
       clienteNumeroDocumento: docNorm || null,
@@ -1375,6 +1400,10 @@ exports.ensureAccountFromOrder = functions.https.onRequest(async (req, res) => {
   }
 
   const body = typeof req.body === "object" ? req.body : {};
+  if (body.compraInvitada || body.pedido?.compraInvitada || body.order?.compraInvitada) {
+    res.status(200).json({ created: false, reason: "guest_checkout" });
+    return;
+  }
   const { email, displayName, dni, phone, tipoDocumento } = extraerDatos(body);
 
   if (!isValidEmail(email)) {
@@ -3023,7 +3052,7 @@ const VINCULO_INTENTOS_COLLECTION = "pedidos_vinculo_intentos";
 
 function requireCuentaReal(context) {
   const uid = requireAuth(context);
-  // La sesión anónima del checkout de landings no es una cuenta: no tiene
+  // La sesión anónima del checkout no es una cuenta: no tiene
   // pedidos "propios" que listar ni puede vincular nada.
   if (context.auth.token?.firebase?.sign_in_provider === "anonymous") {
     throw new functions.https.HttpsError("permission-denied", "Inicia sesión con tu cuenta.");
@@ -3065,6 +3094,17 @@ async function buscarPedidosDeCuenta(cuenta, { estricto = false } = {}) {
       if (!docs.has(ruta)) docs.set(ruta, { id: d.id, ...d.data(), _coleccion: coleccion });
     });
   };
+  // Vincular el pedido real, aunque al aprobarlo el ERP cambie su número
+  // y deje de conservar el correo de la compra.
+  cuenta.invitados = new Set();
+  consultas.push(invitados.deCuenta(cuenta).then((pedidos) => {
+    for (const p of pedidos) {
+      const ruta = p._coleccion + "/" + p.id;
+      cuenta.invitados.add(ruta);
+      cuenta.vinculados.add(ruta);
+      docs.set(ruta, p);
+    }
+  }));
   const valoresDni = [...new Set([cuenta.dni, cuenta.dniRaw].filter(Boolean))];
 
   for (const col of misPedidos.COLECCIONES_PEDIDOS) {
@@ -3155,6 +3195,10 @@ exports.misPedidosSecure = functions
     const uid = requireCuentaReal(context);
     try {
       const cuenta = await leerCuentaPedidos(uid, context.auth.token);
+      if (data?.vincularInvitados === true) {
+        if (cuenta.emailVerificado && cuenta.email) await invitados.deCuenta(cuenta, { soloNuevos: true });
+        return { emailVerificado: cuenta.emailVerificado };
+      }
       const encontrados = await quitarCopiasEliminadasEnErp(await buscarPedidosDeCuenta(cuenta));
       const { visibles, pendientes } = misPedidos.clasificarPedidos(encontrados, cuenta);
       // Pedidos del ERP: la deuda que se muestra es la que se cobra al pagar en
@@ -3250,7 +3294,7 @@ exports.vincularPedidoSecure = functions.https.onCall(async (data, context) => {
   // pedidos de cualquiera adivinando números.
   const dniPedido = misPedidos.normDoc(pedido?.clienteNumeroDocumento || pedido?.dni);
   const mismoDni = !!cuenta.dni && dniPedido === cuenta.dni;
-  if (!pedido || !mismoDni || !misPedidos.pruebaDeVinculo(pedido, data || {})) {
+  if (!pedido || misPedidos.esPedidoInvitado(pedido) || !mismoDni || !misPedidos.pruebaDeVinculo(pedido, data || {})) {
     // Mismo mensaje en todos los casos: no revela si el pedido existe.
     throw new functions.https.HttpsError(
       "permission-denied",

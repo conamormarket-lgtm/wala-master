@@ -24,7 +24,7 @@ const CON_BOTON_FIJO = ['/producto/', '/combo/', '/creacion/'];
 // Donde la píldora de la encuesta estorba: pagar, carrito, panel, páginas con
 // un botón fijo abajo y el flujo de cuenta (lo mismo que tenía Header.jsx).
 const SIN_PILDORA = [
-  '/encuesta-suscripcion', '/checkout', '/carrito', '/admin', '/pago', '/crear/',
+  '/encuesta-suscripcion', '/checkout', '/cuenta/pedidos', '/carrito', '/admin', '/pago', '/crear/',
   '/producto/', '/creacion/', '/login', '/registro', '/completar-perfil', '/recuperar-contrasena',
 ];
 // La X la oculta 3 días en este navegador (misma clave que antes).

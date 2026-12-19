@@ -181,7 +181,9 @@ export function armarPedidoWeb({
   values, phoneFull, selectedItems, discount, shipping, total, cuponAplicado, descuentoCupon, cuponEnvioGratis, saldoBienvenida = 0,
   user, registryEventLabel, giftRegistryItem, muestraColor,
 }) {
-    const pseudoOrderId = `PD-${Date.now().toString(36).toUpperCase()}`;
+    const sufijo = user?.uid ? '' : '-' + Array.from(globalThis.crypto.getRandomValues(new Uint8Array(6)),
+      (byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
+    const pseudoOrderId = `PD-${Date.now().toString(36).toUpperCase()}${sufijo}`;
 
     // ── País / tipo de documento ──────────────────────────────────────
     // esPeru = true cuando el país es 'PE' o no está definido (default seguro).

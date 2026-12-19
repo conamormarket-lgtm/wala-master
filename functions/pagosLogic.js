@@ -53,6 +53,7 @@ const CAMPOS_PAGO = [
   "pagado", "estadoPago", "montoPagado", "montoPagadoUsd", "pagadoAt", "metodoPago",
   "culqiChargeId", "paypalOrderId", "paypalCaptureId", "pagoOnline", "pagosOnline",
   "conDeuda", "montoDeuda", "buyerUid", "webAprobado", "estadoValidacion",
+  "compraInvitada", "guest", "guestCode", "origenPedidoWebId",
 ];
 
 function limpiarPayloadCliente(payload) {

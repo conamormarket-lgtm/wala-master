@@ -22,6 +22,8 @@ export const DIA_MS = 24 * 60 * 60 * 1000;
 export const RUTAS_SIN_POPUP = [
   '/admin',
   '/checkout',
+  '/seguimiento',
+  '/cuenta/pedidos',
   '/carrito',
   '/pago',
   '/login',

@@ -1,4 +1,5 @@
 import React, { lazy, Suspense } from 'react';
+import { useAuth } from '../../contexts/AuthContext';
 import useLoViejo from '../../hooks/useLoViejo';
 import PedidosDeCuenta from '../../components/cuenta/PedidosDeCuenta';
 
@@ -12,7 +13,8 @@ const CuentaRastreoViejo = lazy(() => import('./CuentaRastreoViejo'));
 const CuentaRastreoPage = () => {
   const cuentaVieja = useLoViejo('cuenta');
   const pagosViejo = useLoViejo('pagos');
-  if (!cuentaVieja && !pagosViejo) return <PedidosDeCuenta />;
+  const { user, userProfile } = useAuth();
+  if (!userProfile?.dni || !user?.emailVerified || (!cuentaVieja && !pagosViejo)) return <PedidosDeCuenta />;
   return (
     <Suspense fallback={null}>
       <CuentaRastreoViejo />

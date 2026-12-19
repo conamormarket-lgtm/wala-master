@@ -11,6 +11,8 @@ export const sinKapiFlotante = (pathname) =>
   || isLumiCatalogLandingPath(pathname)
   // El estudio es una herramienta: sin flotantes.
   || pathname.startsWith('/crear/')
+  || pathname.startsWith('/seguimiento')
+  || pathname.startsWith('/cuenta/pedidos')
   // Al abrir un regalo, el Walito del sobre es el único a la vista.
   || pathname.startsWith('/regalo/')
   // En el acceso, el Walito del panel de la marca es el único (la cuenta recién

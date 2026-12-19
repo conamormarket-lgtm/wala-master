@@ -54,6 +54,8 @@ test('normalizar tolera basura', () => {
 
 test('rutas bloqueadas', () => {
   assert.equal(rutaBloqueada('/checkout'), true);
+  assert.equal(rutaBloqueada('/seguimiento'), true);
+  assert.equal(rutaBloqueada('/cuenta/pedidos'), true);
   assert.equal(rutaBloqueada('/admin/popups'), true);
   assert.equal(rutaBloqueada('/l/conamor'), true);
   assert.equal(rutaBloqueada('/encuesta-suscripcion'), true);

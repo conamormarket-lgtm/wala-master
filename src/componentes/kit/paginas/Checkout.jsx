@@ -122,20 +122,18 @@ const textoInvitacion = ({ nombre, aceptada }) => {
  *    bienvenida (piezas/Bienvenida): monedas y cupones en pausa, el saldo paga
  *    productos hasta `tope`; invitador: { nombre, premio, genera, motivo, falta }
  *    (props de AvisoInvitador: si la compra le da el premio a quien invitó)
- *  - permitirInvitado: las landings permiten pagar sin cuenta. En las otras rutas
- *    sin sesión se llena todo, pero el botón
- *    es "Inicia sesión para pagar" · onEntrar(ruta, datos): guardar lo llenado
- *    antes de ir a urlLogin o urlRegistro (al volver, llega en `inicial`)
- *  - urlCarrito, urlTienda, urlPedidos, urlLogin, urlRegistro · estado: 'cargando'
+ *  - reciboInvitado: acceso privado al seguimiento después de crear el pedido.
+ *  - deposito: instrucciones de pago manual de la marca después de confirmar.
+ *  - urlCarrito, urlTienda, urlPedidos, urlLogin · estado: 'cargando'
  *  - vacio: { titulo, texto, boton, url } sin nada que pagar (por defecto, el
  *    carrito vacío; la tienda avisa si hay productos pero ninguno elegido)
  */
 export function PaginaCheckout({
-  items = [], incompletos = [], sesion = false, permitirInvitado = false, perfil = {}, direcciones = [], lugares = {}, paises, reglas = 'cuenta',
+  items = [], incompletos = [], sesion = false, reciboInvitado, deposito, perfil = {}, direcciones = [], lugares = {}, paises, reglas = 'cuenta',
   inicial = {}, paisSugerido,
   envio: reglaEnvio = { costo: 15, gratisDesde: 200 }, monedas = {}, onCupon, onPreparar, pago = {},
   listo, onListo, onPaso,
-  entrega, invitacion, bienvenida, urlCarrito = '/carrito', urlTienda = '/tienda', urlPedidos = '/cuenta/pedidos', urlLogin = '/login', urlRegistro = '/registro', onEntrar,
+  entrega, invitacion, bienvenida, urlCarrito = '/carrito', urlTienda = '/tienda', urlPedidos = '/cuenta/pedidos', urlLogin = '/login', onEntrar,
   estado, vacio,
 }) {
   const principal = direcciones.find((d) => d.principal) || direcciones[0];
@@ -246,9 +244,8 @@ export function PaginaCheckout({
 
   const continuar = async (e) => {
     e.preventDefault();
-    if (!sesion && !permitirInvitado) return;
     const encontrados = modo === 'formulario' ? validarDireccion(form, { reglas }) : {};
-    if (pedirCorreo && !correoValido(correo)) encontrados.correo = correo ? 'Escribe un correo válido.' : 'Escribe tu correo para enviarte el pedido.';
+    if (pedirCorreo && !correoValido(correo)) encontrados.correo = correo ? 'Escribe un correo válido.' : 'Escribe tu correo de compra.';
     if (regalo.activo && !regalo.destinatario.trim()) encontrados.regalo_destinatario = 'Escribe para quién es.';
     if (regalo.activo && !regalo.mensaje.trim()) encontrados.regalo_mensaje = 'Escribe un mensaje.';
     setErrores(encontrados);
@@ -324,7 +321,8 @@ export function PaginaCheckout({
   /* ── Listo ── */
   if (enListo) {
     const metodo = listo?.metodo || pedido?.metodo;
-    const porWhatsApp = metodo === 'whatsapp' || metodo === 'marcas';
+    const porDeposito = metodo === 'deposito';
+    const porWhatsApp = metodo === 'whatsapp' || metodo === 'marcas' || porDeposito;
     const numero = listo?.numero || pedido?.numero;
     return (
       <BloqueSeccion ajustes={{ paddingTop: '2rem', paddingBottom: '2.5rem' }}>
@@ -334,11 +332,15 @@ export function PaginaCheckout({
           {numero && <p className={s.numero}><TextoResaltado resaltar={[numero]}>{`Pedido ${numero}`}</TextoResaltado></p>}
           <p className={s.listoTexto}>
             <Texto>
-              {porWhatsApp
+              {porDeposito
+                ? 'Deposita el total y envía tu comprobante a Lumi para que confirme el pago.'
+                : porWhatsApp
                 ? 'Termina el pago con el asesor en WhatsApp. Cuando lo confirme, tu pedido pasa a producción.'
-                : 'Ya estamos preparando tu pedido. Te avisaremos en cada paso, hasta que llegue a tu puerta.'}
+                : 'Recibimos tu pago. Puedes consultar aquí el avance de tu pedido.'}
             </Texto>
           </p>
+          {porDeposito && deposito}
+          {reciboInvitado}
           <div className={s.listoBotones}>
             {sesion && <Boton to={urlPedidos} icono={<Package aria-hidden="true" />}><Texto>Ver mi pedido</Texto></Boton>}
             <Boton to={urlTienda} variante="contorno"><Texto>Seguir comprando</Texto></Boton>
@@ -376,13 +378,13 @@ export function PaginaCheckout({
               total={cuentas.total}
               abierto={resumenAbierto}
               onAlternar={() => setResumenAbierto((a) => !a)}
-              monedas={!sesion && permitirInvitado ? undefined : { saldo: monedas.saldo || 0, maximo: cuentas.maximo, usar: usarMonedas, onUsar: paso === 0 ? setUsarMonedas : cambiarEnPago('monedas'), cargando: monedas.cargando || Boolean(bienvenida?.cargando), sesion, urlLogin, bloqueado: Boolean(ocupado), enPausa: Boolean(bienvenida?.enPausa) }}
+              monedas={!sesion ? undefined : { saldo: monedas.saldo || 0, maximo: cuentas.maximo, usar: usarMonedas, onUsar: paso === 0 ? setUsarMonedas : cambiarEnPago('monedas'), cargando: monedas.cargando || Boolean(bienvenida?.cargando), sesion, urlLogin, bloqueado: Boolean(ocupado), enPausa: Boolean(bienvenida?.enPausa) }}
               saldoBienvenida={bienvenida?.enPausa && bienvenida.saldo > 0 ? {
                 saldo: bienvenida.saldo, maximo: cuentas.maximoSaldo, usar: usarSaldo, venceMs: bienvenida.venceMs,
                 onUsar: paso === 0 ? setUsarSaldo : cambiarEnPago('saldo'), bloqueado: Boolean(ocupado),
               } : undefined}
               /* Ya en el pago, el cupón queda como se preparó (para cambiarlo, "Cambiar el envío"). */
-              cupones={!sesion && permitirInvitado ? undefined : bienvenida?.cargando ? { cargando: true } : bienvenida?.enPausa ? { enPausa: true } : onCupon && (paso === 0 || cupon) ? {
+              cupones={!sesion ? undefined : bienvenida?.cargando ? { cargando: true } : bienvenida?.enPausa ? { enPausa: true } : onCupon && (paso === 0 || cupon) ? {
                 aplicado: cupon,
                 onAplicar: async (c) => setCupon(await onCupon(c, { subtotal: cuentas.subtotal, subtotalProductos: cuentas.subtotal, envio: cuentas.envioBase })),
                 onQuitar: paso === 0 ? () => setCupon(null) : undefined,
@@ -473,7 +475,7 @@ export function PaginaCheckout({
                     value={correo}
                     onChange={(e) => { setCorreo(e.target.value); setErrores((x) => ({ ...x, correo: undefined })); }}
                     error={errores.correo}
-                    ayuda={errores.correo ? undefined : 'Te enviamos ahí el detalle de tu pedido.'}
+                    ayuda={errores.correo ? undefined : 'Usa tu correo de comprador, incluso si es un regalo. Al verificarlo en tu cuenta verás tus pedidos.'}
                     autoComplete="email"
                   />
                 )}
@@ -514,21 +516,18 @@ export function PaginaCheckout({
 
                 {error && <Aviso tipo="error" compacto>{error}</Aviso>}
 
-                {!sesion && !permitirInvitado && (
+                {!sesion && (
                   <p className={s.entrar} role="note">
-                    <strong><Texto>Para pagar necesitas tu cuenta.</Texto></strong> <Texto>Así tu pedido queda en «Mis pedidos» y puedes usar tus monedas. Lo que ya llenaste se guarda.</Texto>{' '}
-                    <Enlace to={urlRegistro} onClick={() => onEntrar?.(urlRegistro, { direccion: form, correo, regalo })}><Texto>¿No tienes cuenta? Créala aquí</Texto></Enlace>
+                    <strong><Texto>Puedes comprar sin cuenta.</Texto></strong>{' '}
+                    <Texto>Al terminar recibirás una clave para seguir tu pedido.</Texto>{' '}
+                    <Enlace to={urlLogin} onClick={() => onEntrar?.(urlLogin, { direccion: form, correo, regalo })}><Texto>Iniciar sesión</Texto></Enlace>
                   </p>
                 )}
                 <div className={s.botones}>
                   <Boton to={urlCarrito} variante="fantasma" icono={<ArrowLeft aria-hidden="true" />}><Texto>Volver al carrito</Texto></Boton>
-                  {sesion || permitirInvitado ? (
-                    <Boton type="submit" tamano="lg" cargando={ocupado === 'preparar'} iconoFin={<ArrowRight aria-hidden="true" />}>
-                      <Texto>{ocupado === 'preparar' ? 'Preparando tu pago…' : 'Continuar al pago'}</Texto>
-                    </Boton>
-                  ) : (
-                    <Boton to={urlLogin} tamano="lg" iconoFin={<ArrowRight aria-hidden="true" />} onClick={() => onEntrar?.(urlLogin, { direccion: form, correo, regalo })}><Texto>Inicia sesión para pagar</Texto></Boton>
-                  )}
+                  <Boton type="submit" tamano="lg" cargando={ocupado === 'preparar'} iconoFin={<ArrowRight aria-hidden="true" />}>
+                    <Texto>{ocupado === 'preparar' ? 'Preparando tu pago…' : 'Continuar al pago'}</Texto>
+                  </Boton>
                 </div>
               </form>
             ) : (
@@ -546,9 +545,13 @@ export function PaginaCheckout({
                   destacado
                   icono={<MessageCircle aria-hidden="true" />}
                   titulo={fuera ? 'Coordinar por WhatsApp' : 'Yape, Plin o transferencia'}
-                  texto={fuera ? 'Un asesor recibe tu pedido y te indica cómo pagar desde tu país.' : 'Te atendemos por WhatsApp: un asesor recibe tu pedido y te indica cómo pagar.'}
+                  texto={pago.onDeposito ? 'Consulta las cuentas de Lumi y envía tu comprobante por WhatsApp.' : fuera ? 'Un asesor recibe tu pedido y te indica cómo pagar desde tu país.' : 'Te atendemos por WhatsApp: un asesor recibe tu pedido y te indica cómo pagar.'}
                 >
-                  {variasMarcas ? (
+                  {pago.onDeposito ? (
+                    <Boton bloque tamano="lg" cargando={ocupado === 'deposito'} onClick={() => pagar('deposito', pago.onDeposito)}>
+                      <Texto>Crear pedido y ver cuentas de Lumi</Texto>
+                    </Boton>
+                  ) : variasMarcas ? (
                     <>
                       <p className={s.nota}><Texto>Tu pedido tiene productos de varias marcas. Envía cada parte a su asesor:</Texto></p>
                       <div className={s.marcas}>
@@ -602,7 +605,7 @@ export function PaginaCheckout({
                 )}
 
                 {error && <Aviso tipo="error" compacto>{error}</Aviso>}
-                <p className={s.pie}><Texto>Tu pedido se registra solo cuando el pago se aprueba o cuando lo envías por WhatsApp.</Texto></p>
+                <p className={s.pie}><Texto>{pago.onDeposito ? 'Si eliges depósito, el pedido queda pendiente hasta que Lumi confirme el pago.' : 'Tu pedido se registra solo cuando el pago se aprueba o cuando lo envías por WhatsApp.'}</Texto></p>
               </div>
             )}
           </div>

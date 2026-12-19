@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ShoppingBag, Package, RotateCcw, IdCard, ChevronRight, MapPin, Receipt, Truck, MessageCircle, Wallet, SearchX, AlertTriangle, Star } from 'lucide-react';
+import { ShoppingBag, Package, RotateCcw, ChevronRight, MapPin, Receipt, Truck, MessageCircle, Wallet, SearchX, AlertTriangle, Star } from 'lucide-react';
 import Boton from '../Boton';
 import { Enlace } from '../Enlace';
 import { Aviso, EstadoVacio, HojaInferior } from '../Feedback';
@@ -28,12 +28,11 @@ import s from './CuentaPedidos.module.css';
  *  - pedidos: props de SeguimientoPedido con `id` (pedidoDesdeVista)
  *  - porVerificar: props de PedidosPorVerificar
  *  - cargando · error, onReintentar
- *  - sinDocumento: falta el DNI o CE (no se pueden ubicar) · urlCompletar
  *  - urlTienda (o onIrATienda)
  * Abre en "En curso"; si no hay ninguno en curso, en "Terminados" (también
  * cuando los pedidos llegan después de cargar).
  */
-export function PaginaPedidos({ pedidos = [], porVerificar, cargando = false, error, onReintentar, sinDocumento = false, urlCompletar = '/completar-perfil', urlTienda, onIrATienda }) {
+export function PaginaPedidos({ pedidos = [], porVerificar, cargando = false, error, onReintentar, urlTienda, onIrATienda }) {
   const terminado = (p) => p.anulado || p.paso >= (p.pasos?.length || 5) - 1;
   const terminados = pedidos.filter(terminado);
   const activos = pedidos.filter((p) => !terminado(p));
@@ -44,17 +43,6 @@ export function PaginaPedidos({ pedidos = [], porVerificar, cargando = false, er
   const lista = pestana === 'activos' ? activos : terminados;
   const cabeza = <CabezaCuenta icono={<Package />} titulo={<Texto>Mis pedidos</Texto>} subtitulo={<Texto>Por dónde va cada uno, del pago a tu puerta.</Texto>} />;
 
-  if (sinDocumento) {
-    return (
-      <>
-        {cabeza}
-        {/* Sin la cara de Walito: en la tienda ya está el flotante (un solo Walito a la vista). */}
-        <EstadoVacio imagen={null} icono={<IdCard />} titulo={<Texto>Completa tu perfil para rastrear</Texto>} texto={<Texto>Para ubicar tus pedidos necesitamos tu DNI o carnet de extranjería.</Texto>}>
-          <Boton to={urlCompletar} icono={<IdCard aria-hidden="true" />}><Texto>Completar perfil</Texto></Boton>
-        </EstadoVacio>
-      </>
-    );
-  }
   if (error) {
     return (
       <>
@@ -77,7 +65,7 @@ export function PaginaPedidos({ pedidos = [], porVerificar, cargando = false, er
             {[0, 1, 2, 3].map((k) => <li key={k}><EsqueletoPedido /></li>)}
           </ul>
         </>
-      ) : !pedidos.length && !porVerificar?.pendientes?.length ? (
+      ) : !pedidos.length && !porVerificar?.pendientes?.length && !(porVerificar?.ofrecerVerificacion && !porVerificar.correoVerificado) ? (
         <EstadoVacio imagen={null} icono={<Package />} titulo={<Texto>Aún no tienes pedidos</Texto>} texto={<Texto>Cuando compres algo, aquí verás por dónde va, paso a paso.</Texto>}>
           {(urlTienda || onIrATienda) && <Boton to={urlTienda} icono={<ShoppingBag aria-hidden="true" />} onClick={onIrATienda}><Texto>Ir a la tienda</Texto></Boton>}
         </EstadoVacio>

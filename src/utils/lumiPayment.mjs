@@ -1,6 +1,7 @@
 import { motivoNoDisponible, preciosCambiados } from './carritoDisponible.mjs';
 
 // Datos facilitados por Lumi para publicar sus medios de pago.
+export const LUMI_BRAND_ID = 'pMujqcyIIDUF2EdSSX5V';
 export const LUMI_PAYMENT = {
   whatsapp: '51963964761',
   titular: 'Rosi Garro Espinoza',
@@ -45,6 +46,7 @@ export function whatsappComprobanteLumi(resumen) {
   const productos = resumen.items.map((it) => `• ${it.quantity} × ${it.productName} — ${solesLumi(Number(it.price) * Number(it.quantity))}`);
   const texto = [
     'Hola Lumi, quiero enviar el comprobante de mi compra:',
+    ...(resumen.numero ? ['Pedido ' + resumen.numero] : []),
     ...productos,
     `Subtotal: ${solesLumi(resumen.subtotal)}`,
     `Envío: ${solesLumi(resumen.envio)}`,

@@ -9,7 +9,8 @@ export function trackLumiFunnel(step, { location = window.location, ...details }
     if (!debeRegistrarAnalitica()) return;
     const catalog = isLumiCatalogLandingPath(location.pathname);
     const product = isLumiProduct(location);
-    const cart = isLumiCart(location);
+    const cart = isLumiCart(location) || (/^\/checkout\/?$/.test(location.pathname) &&
+      new URLSearchParams(location.search).get('catalogo') === 'lumi');
     if (['catalog', 'brand'].includes(step) ? !catalog : step === 'product' ? !product : step === 'add' ? !(catalog || product) : !cart) return;
     if (!record) {
       let storage;

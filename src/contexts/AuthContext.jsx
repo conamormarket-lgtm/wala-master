@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { onAuthChange } from '../services/firebase/auth';
+import { olvidarSeguimiento } from '../services/seguimientoInvitado.mjs';
+import { onAuthChange, refrescarVerificacionCorreo } from '../services/firebase/auth';
 import { getDocument, setDocument } from '../services/firebase/firestore';
 import { getAdminRoleByEmail } from '../services/adminRoles';
 import { LEGACY_USERS_COLLECTION, PORTAL_USERS_COLLECTION } from '../constants/userCollections';
@@ -113,6 +114,7 @@ export const AuthProvider = ({ children }) => {
     const huboLogout = !!prevUid && !uid;
     const cambioDeCuenta = !!prevUid && !!uid && prevUid !== uid;
     if (huboLogout || cambioDeCuenta) {
+      olvidarSeguimiento();
       queryClient.clear();
       try {
         PERSONAL_DATA_KEYS.forEach((k) => localStorage.removeItem(k));
@@ -480,17 +482,42 @@ export const AuthProvider = ({ children }) => {
     return res;
   }, [callFn, reloadProfile]);
 
-  // "Mis Pedidos" se carga desde el servidor (misPedidosSecure). Se despierta la
-  // función por detrás poco después de entrar, para que al abrir los pedidos no
-  // se espere su arranque en frío. Una vez por pestaña y fuera del arranque.
+  // La verificación puede ocurrir en otro navegador. Renovar el token antes
+  // de pedir la asociación, también cuando se vuelve a esta pestaña.
   const uidSesion = user && !user.isAnonymous ? user.uid : null;
+  const correoSesion = user?.email;
+  const verificado = user?.emailVerified;
   useEffect(() => {
-    if (!uidSesion) return undefined;
-    const t = setTimeout(() => {
-      httpsCallable(getFunctions(), 'misPedidosSecure')({ ping: true }).catch(() => {});
-    }, 4000);
-    return () => clearTimeout(t);
-  }, [uidSesion]);
+    if (!uidSesion || !correoSesion) return undefined;
+    let activo = true;
+    let ocupado = false;
+    let terminado = false;
+    const comprobar = async () => {
+      if (!activo || ocupado || terminado || document.hidden) return;
+      ocupado = true;
+      try {
+        if (!verificado && !(await refrescarVerificacionCorreo())) return;
+        if (!activo) return;
+        const { data } = await httpsCallable(getFunctions(), 'misPedidosSecure')({ vincularInvitados: true });
+        if (activo && data.emailVerificado) {
+          terminado = true;
+          window.dispatchEvent(new Event('wala:correo-verificado'));
+        }
+      } catch { /* Mis pedidos también vincula al abrir la lista. */ }
+      finally { ocupado = false; }
+    };
+    const t = setTimeout(comprobar, 1200);
+    const intervalo = verificado ? undefined : setInterval(comprobar, 30000);
+    const parar = setTimeout(() => clearInterval(intervalo), 10 * 60 * 1000);
+    window.addEventListener('focus', comprobar);
+    document.addEventListener('visibilitychange', comprobar);
+    return () => {
+      activo = false;
+      clearTimeout(t); clearInterval(intervalo); clearTimeout(parar);
+      window.removeEventListener('focus', comprobar);
+      document.removeEventListener('visibilitychange', comprobar);
+    };
+  }, [uidSesion, correoSesion, verificado]);
 
   // Despierta la función de Walito (ver feedKapiSecure): sin esto, la primera
   // comida del día esperaba el arranque en frío del servidor.

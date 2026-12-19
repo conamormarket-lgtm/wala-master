@@ -70,7 +70,7 @@ export function MarcoCuenta({
                 icono={<IdCard aria-hidden="true" />}
                 accion={<Boton to={urlCompletar} state={estadoCompletar} tamano="sm"><Texto>Completar</Texto></Boton>}
               >
-                Te faltan tu documento y tu teléfono para ver tus pedidos y comprar más rápido.
+                Completa tu documento y tu teléfono para ahorrar tiempo en tu próxima compra.
               </Aviso>
             )}
             <div key={activo} className={s.pagina}>{children}</div>
@@ -99,10 +99,11 @@ export function PaginaCuentaInvitado({ pedidos = false, urlLogin = '/login', url
           imagen={CARAS_KAPI.feliz}
           titulo={pedidos ? 'Mira por dónde va tu pedido' : 'Tu cuenta Walá'}
           texto={pedidos
-            ? 'Inicia sesión con el correo de tu compra para ver tus pedidos y su avance.'
-            : 'Inicia sesión para ver tus pedidos, tus monedas y los diseños que guardaste.'}
+            ? 'Usa tu clave de seguimiento o inicia sesión con el correo de tu compra.'
+            : 'Usa tu clave para seguir un pedido o inicia sesión para ver tu historial, monedas y diseños.'}
         >
-          <Boton to={urlLogin} icono={<LogIn aria-hidden="true" />}>Iniciar sesión</Boton>
+          <Boton to="/seguimiento">Seguir un pedido sin cuenta</Boton>
+          <Boton to={urlLogin} variante="contorno" icono={<LogIn aria-hidden="true" />}>Iniciar sesión</Boton>
           <Boton to={urlRegistro} variante="contorno">Crear cuenta</Boton>
         </EstadoVacio>
       </div>
@@ -367,7 +368,7 @@ export function PaginaPerfil({
                 ]}
               />
               {!completo && (
-                <Aviso tipo="aviso" compacto>Para ver tus pedidos necesitamos tu documento y tu celular.</Aviso>
+                <Aviso tipo="aviso" compacto>Completa tu documento y tu celular para agilizar tu próxima compra.</Aviso>
               )}
               {onWhatsapp && (
                 <div className={s.interruptor}>

@@ -7,6 +7,7 @@ export const COLUMNAS_POR_DEFECTO = [
     { text: 'Tienda', url: '/tienda' },
     { text: 'Crear', url: '/personalizar' },
     { text: 'Mi cuenta', url: '/cuenta' },
+    { text: 'Seguir mi pedido', url: '/seguimiento' },
     { text: 'Contacto WhatsApp', url: 'https://wa.me/51912881722' },
     { text: 'Políticas de Privacidad', url: '/politicas-privacidad' },
     { text: 'Términos y Condiciones', url: '/terminos-y-condiciones' }

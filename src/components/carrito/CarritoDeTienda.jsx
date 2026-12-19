@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { rutaCompra } from '../../utils/checkoutOrigin.mjs';
 import { isLumiCart, LUMI_CATALOG_LANDING_ROUTE } from '../../utils/catalogLanding.mjs';
 import { revisarPagoLumi } from '../../utils/lumiPayment.mjs';
-import PagoLumi from './PagoLumi';
 import { trackLandingFunnel } from '../../services/analytics/landingFunnel.js';
 import { trackLumiFunnel } from '../../services/analytics/lumiFunnel.js';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -37,7 +36,6 @@ export default function CarritoDeTienda() {
   const navigate = useNavigate();
   const location = useLocation();
   const esLumi = isLumiCart(location);
-  const [pagoLumi, setPagoLumi] = useState(null);
   const [revisandoPago, setRevisandoPago] = useState(false);
   useEffect(() => { trackLandingFunnel('cart', { location }); }, [location.pathname, location.search]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { trackLumiFunnel('cart', { location }); }, [location.pathname, location.search]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -51,7 +49,6 @@ export default function CarritoDeTienda() {
   const { user, userProfile } = useAuth();
   const [abajo, setAbajo] = useState(false);
   const verAbajo = useCallback(() => setAbajo(true), []);
-  useEffect(() => { setPagoLumi(null); }, [items, esLumi]);
 
   // Una sola lectura del catálogo (localStorage) por cambio del carrito.
   const catalogo = useMemo(() => catalogoPorId(), [items]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -174,7 +171,7 @@ export default function CarritoDeTienda() {
       const resultado = revisarPagoLumi(elegidos, productos, { metaEnvio: ENVIO_GRATIS_DESDE, costoEnvio: ENVIO_ESTANDAR });
       if (resultado.cambios) actualizarPrecios(resultado.cambios);
       if (resultado.error) { trackLumiFunnel('payment_error', { reason: resultado.error }); toast.error(resultado.error); return; }
-      setPagoLumi(resultado.resumen);
+      navigate(rutaCompra(location));
     } catch (error) {
       trackLumiFunnel('payment_error', { reason: 'No se pudo verificar el catálogo' });
       toast.error(error.message || 'No pudimos verificar tu carrito. Inténtalo de nuevo.');
@@ -184,7 +181,6 @@ export default function CarritoDeTienda() {
   };
 
   return (
-    <>
     <PaginaCarrito
       titulo={esLumi ? 'Tu carrito Lumi' : undefined}
       sinMascota={esLumi}
@@ -198,7 +194,7 @@ export default function CarritoDeTienda() {
       onQuitarSeleccionados={removeSelectedItems}
       onVaciar={clearCart}
       onPagar={pagar}
-      textoPagar={esLumi ? 'Pagar por depósito' : undefined}
+      textoPagar={esLumi ? 'Continuar al pago' : undefined}
       revisandoPago={revisandoPago}
       notaPago={esLumi ? 'Yape, Plin o transferencia. Envía el comprobante al WhatsApp de Lumi.' : undefined}
       onSeguirComprando={() => navigate(esLumi ? LUMI_CATALOG_LANDING_ROUTE : '/tienda')}
@@ -211,7 +207,5 @@ export default function CarritoDeTienda() {
       catalogo={{ marcas, categorias }}
       onVerAbajo={esLumi ? undefined : verAbajo}
     />
-    {esLumi && <PagoLumi resumen={pagoLumi} onCerrar={() => { trackLumiFunnel('payment_close'); setPagoLumi(null); }} />}
-    </>
   );
 }

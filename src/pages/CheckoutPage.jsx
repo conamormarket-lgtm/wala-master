@@ -1,6 +1,8 @@
 import React, { lazy, Suspense } from 'react';
 import { useLocation } from 'react-router-dom';
 import { productoLandingDeCompra } from '../utils/checkoutOrigin.mjs';
+import { useAuth } from '../contexts/AuthContext';
+import { tieneCuenta } from '../utils/rutaPrivada';
 import useLoViejo from '../hooks/useLoViejo';
 import CheckoutDeTienda from '../components/checkout/CheckoutDeTienda';
 
@@ -13,7 +15,9 @@ const CheckoutViejo = lazy(() => import('./CheckoutViejo'));
 const CheckoutPage = () => {
   const pagosViejo = useLoViejo('pagos');
   const location = useLocation();
-  if (!pagosViejo || productoLandingDeCompra(location)) return <CheckoutDeTienda />;
+  const { user } = useAuth();
+  const lumi = new URLSearchParams(location.search).get('catalogo') === 'lumi';
+  if (!tieneCuenta(user) || !pagosViejo || lumi || productoLandingDeCompra(location)) return <CheckoutDeTienda />;
   return (
     <Suspense fallback={null}>
       <CheckoutViejo />

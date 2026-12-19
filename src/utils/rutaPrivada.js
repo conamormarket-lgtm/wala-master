@@ -3,7 +3,7 @@
 // ahí. El destino viaja en la URL (no solo en el state del router) para que
 // sobreviva a recargar el login y a la vuelta del login con Google.
 
-// La sesión anónima (la que abren algunas landings para pagar) no es una cuenta.
+// La sesión anónima (la que abre la tienda para pagar) no es una cuenta.
 export const tieneCuenta = (user) => Boolean(user && !user.isAnonymous);
 
 // Solo rutas de esta misma tienda: nunca una URL externa ("//otro.com",
@@ -39,7 +39,7 @@ const MOTIVOS = [
   ['/ruleta', 'Inicia sesión para girar la ruleta.'],
   ['/ball-sort', 'Inicia sesión para jugar y ganar monedas.'],
   ['/encuesta-suscripcion', 'Inicia sesión para responder la encuesta y ganar tus monedas.'],
-  ['/checkout', 'Inicia sesión para terminar tu compra.'],
+  ['/checkout', 'Inicia sesión para usar tus beneficios en esta compra.'],
   ['/sorteos', 'Inicia sesión para participar en el sorteo.'],
 ];
 

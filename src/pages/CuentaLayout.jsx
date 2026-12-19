@@ -1,4 +1,7 @@
 import React, { lazy, Suspense } from 'react';
+import { useLocation, Navigate } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
+import { tieneCuenta } from '../utils/rutaPrivada';
 import useLoViejo from '../hooks/useLoViejo';
 import MarcoDeCuenta from '../components/cuenta/MarcoDeCuenta';
 
@@ -9,7 +12,11 @@ const CuentaLayoutViejo = lazy(() => import('./CuentaLayoutViejo'));
 // en Firestore el campo es cuentaViejo) vuelve a la de antes (CuentaLayoutViejo.jsx).
 const CuentaLayout = () => {
   const cuentaVieja = useLoViejo('cuenta');
-  if (!cuentaVieja) return <MarcoDeCuenta />;
+  const { user, loading } = useAuth();
+  const { pathname } = useLocation();
+  const pedidos = /^\/cuenta\/(pedidos|rastreo)\/?$/.test(pathname);
+  if (pedidos && !loading && !tieneCuenta(user)) return <Navigate to="/seguimiento" replace />;
+  if (!cuentaVieja || pedidos || pathname.startsWith('/cuenta/pedidos/') || !tieneCuenta(user)) return <MarcoDeCuenta />;
   return (
     <Suspense fallback={null}>
       <CuentaLayoutViejo />

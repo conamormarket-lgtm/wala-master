@@ -234,11 +234,12 @@ export function MenuCuenta({ usuario, grupos = [], promo, onCerrarSesion, onNave
     return (
       <div className={s.cuentaInvitado}>
         <h3><Texto>{textos.titulo || 'Tu cuenta Walá'}</Texto></h3>
-        <p><Texto>{textos.descripcion || 'Inicia sesión para ver tus pedidos, monedas y diseños guardados.'}</Texto></p>
+        <p><Texto>{textos.descripcion || 'Inicia sesión para ver tu historial, monedas y diseños guardados.'}</Texto></p>
         <div className={s.botones}>
           <Boton to={textos.urlLogin || urlLogin} state={estadoLogin} variante="primario" bloque onClick={onNavegar}><Texto>{textos.login || 'Iniciar sesión'}</Texto></Boton>
           <Boton to={textos.urlRegistro || urlRegistro} variante="contorno" bloque onClick={onNavegar}><Texto>{textos.registro || 'Crear cuenta'}</Texto></Boton>
         </div>
+        <Boton to="/seguimiento" variante="fantasma" bloque onClick={onNavegar}><Texto>Seguir un pedido sin cuenta</Texto></Boton>
         {idiomas?.opciones?.length > 1 && <ElegirIdioma {...idiomas} />}
       </div>
     );
