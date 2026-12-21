@@ -8,7 +8,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { puedeVer } from '../../../componentes/kit/adaptadoresAdmin';
 import { llamar, leerArchivo } from './api';
 import { Campana, DetallePago, Dialogo, Finalizar, Registro, Salida } from './Formularios';
-import { calendario, dinero, fecha, filtrar, filtrosVacios, incorporar, leerDetalle, metodos, numero, rango, resumen } from './modelo.mjs';
+import { calendario, dinero, fecha, filtrar, filtrosVacios, incorporar, leerDetalle, metodos, numero, puestos, rango, resumen, rotuloPremios } from './modelo.mjs';
 import s from './Sorteos.module.css';
 
 const ruta = '/admin/sorteos-manuales';
@@ -31,7 +31,7 @@ function Campanas({ lista, abrir }) {
     </div> : <div className={s.lista}>
       {lista.map(c => <Link key={c.id} to={ruta + '/' + c.id} className={s.campana}>
         <div className={s.linea}><Estado valor={c.estado} /><span><CalendarDays size={15} /> {calendario(c.fecha)}</span></div>
-        <div><h2>{c.nombre}</h2><p>{c.premio || 'Sin premio especificado'}</p></div>
+        <div><h2>{c.nombre}</h2><p>{rotuloPremios(c)}</p></div>
         <div className={s.linea}><strong>{dinero(c.centimos)}</strong><span>{c.tickets} tickets</span></div>
         <div className={s.linea}><span>{c.pendientes ? c.pendientes + ' por revisar' : c.registros + ' pagos registrados'}</span>
           <b>Ver sorteo <ArrowRight size={16} /></b></div>
@@ -59,7 +59,9 @@ function Ganadores({ campana }) {
   if (!resultado) return null;
   return <section className={s.ganadores}>
     <h2><Trophy size={20} /> Ganadores del sorteo {resultado.modalidad === 'digital' ? 'digital' : 'físico'}</h2>
-    <ol>{resultado.ganadores.map(g => <li key={g.dni}><strong>{g.nombre}</strong> · Ticket #{numero(g.ticket)} · DNI {g.dni}</li>)}</ol>
+    <ol>{resultado.ganadores.map(g => <li key={g.dni}>
+      {(g.premio || campana.premio) && <><strong>{g.premio || campana.premio}</strong> · </>}
+      {g.nombre} · Ticket #{numero(g.ticket)} · DNI {g.dni}</li>)}</ol>
     <details><summary>Datos del cierre</summary>
       <p>{fecha(campana.cerrado)} · {campana.cerradoPor.correo}</p>
       <p>Huella de la lista · {resultado.huella}</p>
@@ -212,6 +214,8 @@ function Panel({ id }) {
       <p role="status">Cargando sorteos manuales…</p>}
   </div>;
   const abierto = campana?.estado === 'abierto';
+  const numeroPremios = campana ? puestos(campana).length : 0;
+  const faltan = numeroPremios > todos.elegibles;
   const personas = vista === 'Participantes';
   const { tipo, objeto } = modal;
   return <div className={s.modulo}>
@@ -223,13 +227,17 @@ function Panel({ id }) {
       <div className={s.cabecera}>
         <div><div className={s.acciones}><h1>{campana.nombre}</h1><Estado valor={campana.estado} />
           {abierto && <button aria-label="Editar sorteo" onClick={() => abrir('editar')}><Pencil size={15} /></button>}
-        </div><p>{calendario(campana.fecha)} {campana.premio && ' · ' + campana.premio}</p></div>
+        </div><p>{calendario(campana.fecha)} {campana.premio && ' · ' + rotuloPremios(campana)}</p></div>
         <div className={s.acciones}>
           <button onClick={() => abrir('salida')} disabled={!pagos.length}><Printer size={17} /> Imprimir y exportar</button>
           {abierto && <button className={s.principal} onClick={() => abrir('registrar')}><Plus size={17} /> Registrar participante</button>}
         </div>
       </div>
       {mensaje && <p role="status" className={s.exito}>{mensaje}</p>}
+      {abierto && numeroPremios > 1 && <details className={s.ordenPremios} open={campana.premios.length <= 5}>
+        <summary>Orden de entrega · {numeroPremios} ganadores</summary>
+        <ol>{campana.premios.map((p, i) => <li key={i}>{p.nombre} <strong>× {p.cantidad}</strong></li>)}</ol>
+      </details>}
       <Ganadores campana={campana} />
       <Indicadores totales={todos} />
       <div className={s.panel}>
@@ -248,8 +256,9 @@ function Panel({ id }) {
       </div>
       {abierto && <div className={s.cierre}>
         <div><h2>Resultado del sorteo</h2><p>{campana.pendientes ? 'Revisa los pagos pendientes antes de finalizar.' :
+          faltan ? 'Necesitas ' + numeroPremios + ' personas con tickets aprobados para entregar todos los premios. Hay ' + todos.elegibles + '.' :
           'Elige ganadores al azar o registra los tickets extraídos del ánfora.'}</p></div>
-        <button disabled={!!campana.pendientes || !campana.tickets} onClick={() => abrir('cerrar')}>
+        <button disabled={!!campana.pendientes || !campana.tickets || faltan} onClick={() => abrir('cerrar')}>
           <Trophy size={17} /> Finalizar sorteo</button>
       </div>}
     </>}

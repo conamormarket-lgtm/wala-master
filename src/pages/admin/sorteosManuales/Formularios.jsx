@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, FileSpreadsheet, FileText, Printer, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, FileSpreadsheet, FileText, Plus, Printer, Trash2, X } from 'lucide-react';
 import { cargarComprobante, llamar } from './api';
-import { dinero, fecha, formatos, metodos, rango, resumen } from './modelo.mjs';
+import { dinero, fecha, formatos, metodos, puestos, rango, resumen } from './modelo.mjs';
 import s from './Sorteos.module.css';
 
 export function Dialogo({ titulo, cerrar, ocupado, error, children }) {
@@ -23,19 +23,56 @@ export function Dialogo({ titulo, cerrar, ocupado, error, children }) {
   );
 }
 
+function filaPremio(nombre = '', cantidad = 1) {
+  return { clave: crypto.randomUUID(), nombre, cantidad };
+}
+
 export function Campana({ actual, guardar }) {
   const [id] = useState(() => actual?.id || crypto.randomUUID());
+  const [filas, setFilas] = useState(() => actual?.premios?.length
+    ? actual.premios.map(p => filaPremio(p.nombre, p.cantidad)) : [filaPremio(actual?.premio)]);
+  const total = filas.reduce((n, p) => n + (p.nombre.trim() ? Number(p.cantidad) : 0), 0);
+  function cambiar(i, cambio) {
+    setFilas(filas.map((p, j) => i === j ? { ...p, ...cambio } : p));
+  }
+  function mover(i, j) {
+    const copia = filas.slice();
+    [copia[i], copia[j]] = [copia[j], copia[i]];
+    setFilas(copia);
+  }
   return (
     <form onSubmit={e => {
       e.preventDefault();
-      guardar(actual ? 'editar' : 'crear', { id, revision: actual?.revision, ...Object.fromEntries(new FormData(e.currentTarget)) });
+      const premios = filas.filter(p => p.nombre.trim()).map(p => ({ nombre: p.nombre.trim(), cantidad: Number(p.cantidad) }));
+      guardar(actual ? 'editar' : 'crear', { id, revision: actual?.revision, premios,
+        ...Object.fromEntries(new FormData(e.currentTarget)) });
     }}>
       <label>Nombre del sorteo<input name="nombre" required minLength={3} maxLength={90}
         placeholder="Ej. Sorteo de verano" defaultValue={actual?.nombre} /></label>
-      <label>Premio<input name="premio" maxLength={160} defaultValue={actual?.premio} /></label>
       <label>Fecha prevista<input name="fecha" type="date" defaultValue={actual?.fecha} /></label>
+      <div className={s.premios}>
+        <div className={s.linea}><h3>Premios</h3><strong>{total} de 50</strong></div>
+        <p>Se entregan en este orden. Cada unidad corresponde a un ganador distinto.</p>
+        {filas.map((p, i) => <div key={p.clave} className={s.premioFila}>
+          <label>Premio {i + 1}
+            <input maxLength={160} required={filas.length > 1 || Number(p.cantidad) > 1} pattern=".*\S.*"
+              placeholder={i ? 'Ej. Vale de compra' : 'Ej. Bicicleta'} value={p.nombre}
+              onChange={e => cambiar(i, { nombre: e.target.value })} />
+          </label>
+          <label>Cantidad<input type="number" aria-label={'Cantidad del premio ' + (i + 1)} required min="1" max="50"
+            value={p.cantidad} onChange={e => cambiar(i, { cantidad: e.target.value })} /></label>
+          {filas.length > 1 && <div className={s.orden}>
+            <button type="button" aria-label={'Subir premio ' + (i + 1)} disabled={i === 0} onClick={() => mover(i, i - 1)}><ArrowUp size={15} /></button>
+            <button type="button" aria-label={'Bajar premio ' + (i + 1)} disabled={i === filas.length - 1} onClick={() => mover(i, i + 1)}><ArrowDown size={15} /></button>
+            <button type="button" aria-label={'Quitar premio ' + (i + 1)} onClick={() => setFilas(filas.filter(f => f !== p))}><Trash2 size={15} /></button>
+          </div>}
+        </div>)}
+        {total > 50 && <p className={s.error}>Reduce las cantidades para no superar los 50 premios.</p>}
+        <button type="button" disabled={total >= 50 || filas.length >= 50}
+          onClick={() => setFilas([...filas, filaPremio()])}><Plus size={16} /> Agregar premio</button>
+      </div>
       <p>La fecha es informativa. El registro se cierra al confirmar el resultado.</p>
-      <button className={s.principal}>{actual ? 'Guardar cambios' : 'Crear sorteo'}</button>
+      <button className={s.principal} disabled={total > 50}>{actual ? 'Guardar cambios' : 'Crear sorteo'}</button>
     </form>
   );
 }
@@ -146,12 +183,14 @@ export function DetallePago({ campana, pago, guardar }) {
 export function Finalizar({ campana, totales, guardar }) {
   const [modo, setModo] = useState('digital');
   const fisico = modo === 'fisico';
+  const premios = puestos(campana);
   return <form onSubmit={e => {
     e.preventDefault();
     const campos = new FormData(e.currentTarget);
-    const numeros = fisico ? String(campos.get('numeros')).trim().split(/[,\s]+/).map(Number) : [];
+    const numeros = !fisico ? [] : premios.length ? campos.getAll('ticket').map(Number)
+      : String(campos.get('numeros')).trim().split(/[,\s]+/).map(Number);
     guardar('cerrar', { id: campana.id, revision: campana.revision, modalidad: modo, numeros,
-      ganadores: fisico ? numeros.length : Number(campos.get('cantidad')) });
+      ganadores: premios.length || (fisico ? numeros.length : Number(campos.get('cantidad'))) });
   }}>
     <p>Personas habilitadas en todo el sorteo · {totales.elegibles}. Tickets aprobados · {campana.tickets}.
       Cada ticket vale una oportunidad y cada persona puede ganar una sola vez.</p>
@@ -159,7 +198,15 @@ export function Finalizar({ campana, totales, guardar }) {
       <option value="digital">Elegir al azar</option><option value="fisico">Registrar ganadores del ánfora</option>
     </select></label>
     {/* La cantidad digital nunca debe convertirse en un número ganador del ánfora. */}
-    {fisico ? <label key="fisico">Tickets ganadores separados por comas
+    {premios.length > 0 ? <div className={s.premios} key={modo}>
+      <h3>{fisico ? 'Ticket ganador de cada premio' : 'Orden de entrega'}</h3>
+      {premios.map((nombre, i) => fisico
+        ? <label className={s.ticketPremio} key={i}>{i + 1}. {nombre}
+          <input required autoComplete="off" name="ticket" inputMode="numeric" pattern="[0-9]+"
+            aria-label={'Ticket del premio ' + (i + 1)} placeholder="N.º ticket" />
+        </label>
+        : <p key={i}><strong>{i + 1}.</strong> {nombre}</p>)}
+    </div> : fisico ? <label key="fisico">Tickets ganadores separados por comas
       <input required autoComplete="off" name="numeros" placeholder="0001, 0012"
         pattern="[0-9]+( *, *[0-9]+)*" title="Ingresa los números de los tickets separados por comas." />
     </label> : <label key="digital">Número de ganadores
@@ -173,7 +220,9 @@ export function Finalizar({ campana, totales, guardar }) {
 export function Salida({ campana, pagos, visibles, hayFiltros, ejecutar }) {
   const [formato, setFormato] = useState('participantes');
   const [filtrado, setFiltrado] = useState(false);
-  const lista = filtrado ? visibles : pagos;
+  const ganadores = formato === 'ganadores';
+  const conFiltro = !ganadores && filtrado;
+  const lista = conFiltro ? visibles : pagos;
   const totales = resumen(lista);
   const tickets = ['recortables', 'tickets'].includes(formato);
   const cantidad = tickets ? totales.tickets : formato === 'participantes' ? totales.personas.length : lista.length;
@@ -181,17 +230,19 @@ export function Salida({ campana, pagos, visibles, hayFiltros, ejecutar }) {
     const [{ exportar }] = await Promise.all([
       import('./exportar.mjs'), llamar('verificar', { id: campana.id, revision: campana.revision }),
     ]);
-    await exportar(accion, formato, campana, lista, filtrado);
+    await exportar(accion, formato, campana, lista, conFiltro);
   });
   return <div className={s.ficha}>
     <label>Documento<select value={formato} onChange={e => setFormato(e.target.value)}>
-      {Object.entries(formatos).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+      {Object.entries(formatos).filter(([v]) => v !== 'ganadores' || campana.resultado)
+        .map(([v, t]) => <option key={v} value={v}>{t}</option>)}
     </select></label>
-    {hayFiltros && <label>Alcance<select value={filtrado ? 'filtro' : 'todo'} onChange={e => setFiltrado(e.target.value === 'filtro')}>
+    {hayFiltros && !ganadores && <label>Alcance<select value={filtrado ? 'filtro' : 'todo'} onChange={e => setFiltrado(e.target.value === 'filtro')}>
       <option value="todo">Todo el sorteo</option><option value="filtro">Solo los resultados filtrados</option>
     </select></label>}
     <p>Participantes · {totales.personas.length} · Tickets aprobados · {totales.tickets} · {dinero(totales.centimos)}</p>
     {formato === 'participantes' && <p>Una fila por DNI. Incluye pagos pendientes en una columna aparte y excluye los rechazados.</p>}
+    {ganadores && <p>Incluye todos los ganadores en orden de entrega, con su premio y ticket.</p>}
     {tickets && <p>Una oportunidad por ticket aprobado. {formato === 'recortables' && 'Se imprimen 12 por hoja A4.'}</p>}
     {totales.pendientes > 0 && tickets && <p className={s.aviso}>Aún hay {totales.pendientes} pagos sin revisar.</p>}
     <div className={s.acciones}>

@@ -37,13 +37,28 @@ async function autorizar(db, auth) {
   return { uid: auth.uid, correo: correo || auth.uid };
 }
 
-function datosCampana(d) {
-  const nombre = texto(d.nombre), premio = texto(d.premio), fecha = texto(d.fecha);
+function datosCampana(d, anterior = {}) {
+  const nombre = texto(d.nombre), fecha = texto(d.fecha);
   exigir(nombre.length >= 3 && nombre.length <= 90, "Ingresa el nombre del sorteo (3 a 90 caracteres).");
+  // Una pestaña antigua solo conoce el campo singular y podría borrar el resto al editar.
+  exigir(!anterior.premios?.length || d.premios !== undefined,
+    "Actualiza la página para editar los premios de este sorteo.", "failed-precondition");
+  const lista = d.premios === undefined ? [] : d.premios;
+  exigir(Array.isArray(lista) && lista.length <= 50, "El sorteo admite hasta 50 premios.");
+  let total = 0;
+  const premios = lista.map((item, i) => {
+    const nombre = texto(item?.nombre);
+    exigir(nombre && nombre.length <= 160, "Revisa el nombre del premio " + (i + 1) + ".");
+    exigir(Number.isInteger(item.cantidad) && item.cantidad > 0, "Ingresa una cantidad entera positiva por premio.");
+    total += item.cantidad;
+    exigir(total <= 50, "El sorteo admite hasta 50 premios en total.");
+    return { nombre, cantidad: item.cantidad };
+  });
+  const premio = d.premios === undefined ? texto(d.premio) : (premios[0]?.nombre || "");
   exigir(premio.length <= 160, "El premio admite hasta 160 caracteres.");
   exigir(!fecha || (/^\d{4}-\d{2}-\d{2}$/.test(fecha) && Number.isFinite(Date.parse(fecha))
     && new Date(fecha).toISOString().slice(0, 10) === fecha), "Fecha inválida.");
-  return { nombre, premio, fecha };
+  return { nombre, premio, premios, fecha };
 }
 
 function datosPago(d) {
@@ -194,7 +209,7 @@ async function revisar(db, ref, d, usuario) {
   });
 }
 
-function resolver(pagos, d, motor) {
+function resolver(pagos, d, motor, campana = {}) {
   const personas = new Map();
   for (const p of pagos) {
     const persona = personas.get(p.dni) || { uid: p.dni, nombre: p.nombre, peso: 0, rangos: [] };
@@ -203,16 +218,23 @@ function resolver(pagos, d, motor) {
     personas.set(p.dni, persona);
   }
   const pool = [...personas.values()];
-  const n = d.ganadores;
+  // El orden y las cantidades proceden de la revisión de la campaña ya guardada.
+  const premios = (campana.premios || []).flatMap(p => Array(p.cantidad).fill(p.nombre));
+  const n = premios.length || d.ganadores;
+  exigir(n === d.ganadores, "Debe haber un ganador por cada premio configurado.");
+  exigir(!premios.length || n <= pool.length, "Faltan participantes con tickets aprobados para cubrir los premios.");
+  const asignar = (persona, ticket, i) => ({
+    ticket, dni: persona.dni, nombre: persona.nombre, premio: premios[i] || campana.premio || "",
+  });
   exigir(Number.isInteger(n) && n > 0 && n <= Math.min(50, pool.length),
     "Elige entre 1 y 50 ganadores sin superar el número de participantes aprobados.");
   const huella = sha(JSON.stringify(pool.map(p => [p.uid, p.rangos])));
   if (d.modalidad === "fisico") {
     exigir(Array.isArray(d.numeros) && d.numeros.length === n, "Completa los tickets ganadores.");
-    const ganadores = d.numeros.map(ticket => {
+    const ganadores = d.numeros.map((ticket, i) => {
       const p = pagos.find(r => Number.isInteger(ticket) && ticket >= r.desde && ticket <= r.hasta);
       exigir(p, "Uno de los tickets no está aprobado.");
-      return { ticket, dni: p.dni, nombre: p.nombre };
+      return asignar(p, ticket, i);
     });
     exigir(new Set(ganadores.map(g => g.dni)).size === n, "Solo se admite un premio por persona.");
     return { modalidad: d.modalidad, ganadores, huella };
@@ -221,10 +243,10 @@ function resolver(pagos, d, motor) {
   const semilla = crypto.randomBytes(32).toString("hex");
   const siguiente = motor.crearDrbgSha256(semilla);
   const elegidos = motor.elegirGanadoresPonderado(pool, n, siguiente);
-  const ganadores = elegidos.map(p => {
+  const ganadores = elegidos.map((p, i) => {
     let offset = siguiente(p.peso);
     for (const [a, b] of p.rangos) {
-      if (offset <= b - a) return { dni: p.uid, nombre: p.nombre, ticket: a + offset };
+      if (offset <= b - a) return asignar({ dni: p.uid, nombre: p.nombre }, a + offset, i);
       offset -= b - a + 1;
     }
     throw new HttpsError("internal", "Rango de tickets inconsistente.");
@@ -250,7 +272,7 @@ async function cerrar(db, ref, d, usuario, motor) {
   pagos.sort((a, b) => a.desde - b.desde);
   exigir(ultimo === s.registros && pagos.reduce((n, p) => n + p.cantidad, 0) === s.tickets,
     "La lista cambió. Actualiza antes de sortear.", "aborted");
-  const resultado = resolver(pagos, d, motor);
+  const resultado = resolver(pagos, d, motor, s);
   await db.runTransaction(async tx => {
     // Toda alta o revisión cambia revision, incluso entre páginas del sorteo.
     mismaVersion(abierto(await tx.get(ref)), s.revision);
@@ -264,7 +286,7 @@ function crearServicio({ db, bucket, ...motor }) {
   return async (d, context) => {
     const usuario = await autorizar(db, context.auth);
     if (d?.accion === "listar") {
-      const snap = await raiz.orderBy("creado", "desc").select("nombre", "fecha", "premio", "estado",
+      const snap = await raiz.orderBy("creado", "desc").select("nombre", "fecha", "premio", "premios", "estado",
         "tickets", "pendientes", "centimos", "registros", "creado").get();
       return snap.docs.map(doc => ({ ...doc.data(), id: doc.id }));
     }
@@ -287,7 +309,7 @@ function crearServicio({ db, bucket, ...motor }) {
         await db.runTransaction(async tx => {
           const s = abierto(await tx.get(ref));
           mismaVersion(s, d.revision);
-          tx.update(ref, { ...datosCampana(d), editadoPor: usuario, editado: Date.now(), revision: s.revision + 1 });
+          tx.update(ref, { ...datosCampana(d, s), editadoPor: usuario, editado: Date.now(), revision: s.revision + 1 });
         });
         return { id: ref.id };
       case "verificar":
@@ -320,4 +342,4 @@ function crearServicio({ db, bucket, ...motor }) {
   };
 }
 
-module.exports = { crearServicio, datosPago, comprobante, resolver };
+module.exports = { crearServicio, datosCampana, datosPago, comprobante, resolver };

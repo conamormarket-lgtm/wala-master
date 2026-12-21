@@ -110,7 +110,7 @@ function imprimir({ filas, columnas }, titulo, formato) {
 }
 
 export async function exportar(accion, formato, campana, pagos, filtrado) {
-  const tabla = listado(pagos, formato);
+  const tabla = listado(pagos, formato, campana);
   if (!tabla.filas.length) throw new Error('No hay filas para este listado.');
   const titulo = campana.nombre + (formato === 'recortables' ? '' :
     ' / ' + formatos[formato] + (filtrado ? ' (filtrado)' : ''));

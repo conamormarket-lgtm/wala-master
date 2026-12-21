@@ -2,10 +2,40 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
-const { datosPago, comprobante, resolver, crearServicio } = require("../sorteosManuales");
+const { datosCampana, datosPago, comprobante, resolver, crearServicio } = require("../sorteosManuales");
 
 const base = { nombre: "María Díaz", dni: "00112233", celular: "999000111", metodo: "Efectivo", centimos: 2150, cantidad: 3 };
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
+
+test("Valida premios, cantidades, límite total y edición con un cliente antiguo", () => {
+  const crear = premios => datosCampana({ nombre: "Demo", premios });
+  for (const premios of [null, {}, [null], [{ nombre: " ", cantidad: 1 }], [{ nombre: "X", cantidad: 0 }],
+    [{ nombre: "X", cantidad: 1.5 }], [{ nombre: "X", cantidad: 50 }, { nombre: "Y", cantidad: 1 }]]) {
+    assert.throws(() => crear(premios), { code: "invalid-argument" });
+  }
+  const campana = crear([{ nombre: "  Vale   doble ", cantidad: 50 }]);
+  assert.equal(campana.premio, "Vale doble");
+  assert.throws(() => datosCampana({ nombre: "Demo", premio: "Vale" }, campana), { code: "failed-precondition" });
+  assert.equal(datosCampana({ nombre: "Demo", premio: "Radio" }).premio, "Radio");
+});
+
+test("El orden guardado asigna un ganador distinto por unidad en ambas modalidades", () => {
+  const entradas = [1, 2, 3].map(n => ({ ...base, dni: String(n), cantidad: 1, desde: n, hasta: n }));
+  const campana = datosCampana({ nombre: "Demo", premios: [{ nombre: "Bici", cantidad: 1 }, { nombre: "Vale", cantidad: 2 }] });
+  const fisico = { modalidad: "fisico", ganadores: 3, numeros: [2, 3, 1], premios: ["Ignorar"] };
+  const motor = { crearDrbgSha256: () => () => 0, elegirGanadoresPonderado: pool => [pool[1], pool[2], pool[0]] };
+  for (const modalidad of ["fisico", "digital"]) {
+    const d = { ...fisico, modalidad };
+    const resultado = resolver(entradas, d, motor, campana);
+    assert.deepEqual(resultado.ganadores.map(g => [g.ticket, g.premio]), [[2, "Bici"], [3, "Vale"], [1, "Vale"]]);
+    assert.throws(() => resolver(entradas, { ...d, ganadores: 1 }, motor, campana), /cada premio/);
+    assert.throws(() => resolver(entradas.slice(1), d, motor, campana), /Faltan participantes/);
+  }
+  assert.throws(() => resolver(entradas, { ...fisico, numeros: [1, 1, 3] }, motor, campana), /por persona/);
+  assert.throws(() => resolver(entradas, { ...fisico, numeros: [1] }, motor, campana), /Completa/);
+  const anterior = resolver(entradas, fisico, motor, { premio: "Combo" });
+  assert.deepEqual(anterior.ganadores.map(g => g.premio), ["Combo", "Combo", "Combo"]);
+});
 
 test("Valida DNI, celular, céntimos, tickets y referencia de pagos digitales", () => {
   for (const cambio of [{ dni: "123" }, { celular: "123" }, { cantidad: 0 }, { cantidad: 1.2 },
@@ -122,11 +152,20 @@ test("Emuladores: alta, comprobante, concurrencia, revisión, cierre y aislamien
     assert.equal(datos.campana.tickets, 6);
     assert.deepEqual(datos.pagos.slice(1).map(p => p.desde).sort(), [1, 4]);
     await assert.rejects(llamar("cerrar", { revision: campana.revision }), { code: "aborted" });
-    const cierre = { revision: datos.campana.revision, modalidad: "digital", ganadores: 2 };
+    const premios = [{ nombre: "Bicicleta", cantidad: 1 }, { nombre: "Vale", cantidad: 1 }];
+    await llamar("editar", { nombre: "Prueba local", revision: datos.campana.revision, premios });
+    const editada = (await llamar("detalle")).campana;
+    assert.deepEqual(editada.premios, premios);
+    assert.deepEqual((await llamar("listar")).find(c => c.id === id).premios, premios);
+    const cierre = { revision: editada.revision, modalidad: "digital", ganadores: 2 };
+    await assert.rejects(llamar("cerrar", { ...cierre, revision: datos.campana.revision }), { code: "aborted" });
+    await assert.rejects(llamar("cerrar", { ...cierre, ganadores: 1 }), { code: "invalid-argument" });
     const cierres = await Promise.allSettled([llamar("cerrar", cierre), llamar("cerrar", cierre)]);
     assert.equal(cierres.filter(r => r.status === "fulfilled").length, 1);
     const fin = (await llamar("detalle")).campana;
     assert.equal(new Set(fin.resultado.ganadores.map(g => g.dni)).size, 2);
+    assert.deepEqual(fin.resultado.ganadores.map(g => g.premio), ["Bicicleta", "Vale"]);
+    await assert.rejects(llamar("editar", { nombre: "Prueba local", premios: [], revision: fin.revision }), { code: "failed-precondition" });
     await assert.rejects(reg({ aprobado: true }), { code: "failed-precondition" });
     assert.equal((await db.doc("sorteos/" + id).get()).exists, false);
   } finally {

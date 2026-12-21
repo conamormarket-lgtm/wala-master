@@ -90,6 +90,18 @@
 .ganadores { background: #fffaf0; border-color: #efdfba; margin: 0 0 20px; }
 .ganadores li { padding: 4px; overflow-wrap: anywhere; }
 .ganadores summary { cursor: pointer; }
+.premios, .ordenPremios { padding: 14px; border: 1px solid var(--borde); border-radius: 12px; background: #f8f9fc; }
+.premios { display: grid; gap: 12px; }
+.premios > .linea strong { font-size: 12px; color: var(--suave); }
+.premioFila { display: grid; gap: 8px; grid-template-columns: minmax(0,1fr) 75px auto; align-items: end; }
+.orden { display: flex; gap: 4px; }
+.orden button { min-height: 39px; padding: 6px 8px; }
+.ordenPremios { margin-bottom: 18px; background: white; }
+.ordenPremios summary { font-weight: 600; cursor: pointer; }
+.ordenPremios ol, .ganadores ol { list-style: decimal; padding-left: 22px; margin: 10px 0; }
+.ordenPremios li { padding: 3px 0; overflow-wrap: anywhere; }
+.ordenPremios strong { color: var(--vino); }
+.modulo label.ticketPremio { display: grid; align-items: center; grid-template-columns: minmax(0,1fr) 106px; overflow-wrap: anywhere; }
 .dialogo { border: none; border-radius: 18px; padding: 0; width: min(550px,94vw); max-height: 92dvh; margin: auto; color: var(--texto); box-shadow: 0 22px 90px #13162035; }
 .dialogo::backdrop { background: #13162070; }
 .dialogo header { position: sticky; top: 0; padding: 16px 22px; border-bottom: 1px solid var(--borde); background: white; z-index: 1; }
@@ -109,6 +121,9 @@
   .metricas { grid-template-columns: repeat(2, minmax(0,1fr)); }
 }
 @media (max-width: 600px) {
+  .premioFila { grid-template-columns: minmax(0,1fr) 75px; }
+  .orden { grid-column: 1/-1; justify-content: flex-end; }
+  .premioFila + .premioFila { border-top: 1px solid var(--borde); padding-top: 10px; }
   .metricas { gap: 9px; }
   .metricas > div { padding: 13px 11px; }
   .metricas span { font-size: 12px; gap: 4px; }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dia, filtrar, filtrosVacios, incorporar, leerDetalle, listado, resumen } from './modelo.mjs';
+import { dia, filtrar, filtrosVacios, incorporar, leerDetalle, listado, puestos, resumen, rotuloPremios } from './modelo.mjs';
 import { excel, pdf } from './exportar.mjs';
 
 const pago = { creado: Date.parse('2026-12-02T04:59:59Z'), nombre: 'Mónica Pérez', dni: '00123456',
@@ -55,6 +55,21 @@ test('Incorpora registros consecutivos y pide recargar si otro operador hizo cam
   assert.equal(revisado.campana.pendientes, 0);
   assert.equal(revisado.pagos.length, 1);
   assert.equal(incorporar(datos, { revision: 3, pago }), null);
+});
+
+test('Los puestos y la exportación conservan el premio de cada ganador y el formato anterior', async () => {
+  const premios = [{ nombre: 'Bici', cantidad: 1 }, { nombre: 'Vale', cantidad: 2 }];
+  const orden = puestos({ premios });
+  assert.deepEqual(orden, ['Bici', 'Vale', 'Vale']);
+  const ganadores = orden.map((premio, i) => ({ nombre: 'Persona ' + i, premio, dni: '0000000' + i, ticket: 3 - i }));
+  const tabla = listado([], 'ganadores', { premios, resultado: { ganadores } });
+  assert.deepEqual(tabla.filas[1], [2, 'Vale', 'Persona 1', '00000001', '0002']);
+  assert.equal(tabla.filas.length, 3);
+  const anterior = { premio: 'Radio', resultado: { ganadores: [{ nombre: 'Ana', dni: '00000001', ticket: 1 }] } };
+  assert.equal(rotuloPremios(anterior), 'Radio');
+  assert.equal(listado([], 'ganadores', anterior).filas[0][1], 'Radio');
+  assert.equal(await (await excel(tabla, 'Ganadores')).slice(0, 2).text(), 'PK');
+  assert.equal(await (await pdf(tabla, 'Ganadores', 'ganadores')).slice(0, 5).text(), '%PDF-');
 });
 
 test('Exportación real genera documentos XLSX y PDF', async () => {

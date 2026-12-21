@@ -86,12 +86,27 @@ export function incorporar({ campana, pagos }, { pago, revision }) {
   return { pagos: lista, campana: { ...campana, revision, centimos, tickets, pendientes, registros: lista.length } };
 }
 
+export function puestos(campana) {
+  return (campana.premios || []).flatMap(({ nombre, cantidad }) => Array(cantidad).fill(nombre));
+}
+
+export function rotuloPremios(campana) {
+  const total = puestos(campana).length;
+  return total > 1 ? total + ' premios · ' + campana.premios[0].nombre +
+    (campana.premios.length > 1 ? ' y más' : '') : campana.premio || 'Sin premio especificado';
+}
+
 export const formatos = {
   participantes: 'Lista de participantes', tickets: 'Lista de tickets', recortables: 'Tickets recortables',
-  pagos: 'Historial de pagos', recaudacion: 'Recaudación por método',
+  pagos: 'Historial de pagos', recaudacion: 'Recaudación por método', ganadores: 'Ganadores y premios',
 };
 
-export function listado(pagos, formato) {
+export function listado(pagos, formato, campana = {}) {
+  if (formato === 'ganadores') return {
+    columnas: ['Puesto', 'Premio', 'Ganador', 'DNI', 'Ticket'],
+    filas: (campana.resultado?.ganadores || []).map((g, i) =>
+      [i + 1, g.premio || campana.premio || 'Sin especificar', g.nombre, g.dni, numero(g.ticket)]),
+  };
   const { personas, medios, centimos, tickets } = resumen(pagos);
   if (formato === 'participantes') return {
     columnas: ['N.º', 'Nombres y apellidos', 'DNI', 'Celular', 'Registro (Lima)', 'S/ aprobado', 'Tickets', 'Pendientes'],
