@@ -241,7 +241,7 @@ function Panel({ id }) {
           setFiltros(f); setPagina(0);
           if (f.estado === 'rechazado' && personas) setVista('Pagos');
         }} />
-        {hayFiltros && <p className={s.filtroInfo}>En la selección · {totales.personas.length} participantes · {totales.tickets} tickets · {dinero(totales.centimos)}</p>}
+        {hayFiltros && <p className={s.filtroInfo}>En la selección · {totales.personas.length} {totales.personas.length === 1 ? 'participante' : 'participantes'} · {totales.tickets} {totales.tickets === 1 ? 'ticket' : 'tickets'} · {dinero(totales.centimos)}</p>}
         {vista === 'Recaudación' ? <Recaudacion datos={totales} /> :
           <Tabla personas={personas} lista={personas ? [...totales.personas].reverse() : [...visibles].reverse()}
             pagina={pagina} setPagina={setPagina} abrir={abrir} />}

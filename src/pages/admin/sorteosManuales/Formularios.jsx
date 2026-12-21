@@ -153,13 +153,18 @@ export function Finalizar({ campana, totales, guardar }) {
     guardar('cerrar', { id: campana.id, revision: campana.revision, modalidad: modo, numeros,
       ganadores: fisico ? numeros.length : Number(campos.get('cantidad')) });
   }}>
-    <p>Participan {totales.elegibles} personas con {campana.tickets} tickets aprobados de todo el sorteo.
+    <p>Personas habilitadas en todo el sorteo · {totales.elegibles}. Tickets aprobados · {campana.tickets}.
       Cada ticket vale una oportunidad y cada persona puede ganar una sola vez.</p>
     <label>Modalidad<select value={modo} onChange={e => setModo(e.target.value)}>
       <option value="digital">Elegir al azar</option><option value="fisico">Registrar ganadores del ánfora</option>
     </select></label>
-    {fisico ? <label>Tickets ganadores separados por comas<input required name="numeros" placeholder="0001, 0012" /></label>
-      : <label>Número de ganadores<input name="cantidad" type="number" defaultValue={1} min={1} max={Math.min(50, totales.elegibles)} required /></label>}
+    {/* La cantidad digital nunca debe convertirse en un número ganador del ánfora. */}
+    {fisico ? <label key="fisico">Tickets ganadores separados por comas
+      <input required autoComplete="off" name="numeros" placeholder="0001, 0012"
+        pattern="[0-9]+( *, *[0-9]+)*" title="Ingresa los números de los tickets separados por comas." />
+    </label> : <label key="digital">Número de ganadores
+      <input name="cantidad" type="number" defaultValue={1} min={1} max={Math.min(50, totales.elegibles)} required />
+    </label>}
     <label className={s.check}><input type="checkbox" required key={modo} /> Entiendo que el cierre es definitivo y no se podrá repetir el sorteo.</label>
     <button className={s.principal}>{fisico ? 'Guardar resultado y cerrar' : 'Sortear y cerrar'}</button>
   </form>;
@@ -185,7 +190,7 @@ export function Salida({ campana, pagos, visibles, hayFiltros, ejecutar }) {
     {hayFiltros && <label>Alcance<select value={filtrado ? 'filtro' : 'todo'} onChange={e => setFiltrado(e.target.value === 'filtro')}>
       <option value="todo">Todo el sorteo</option><option value="filtro">Solo los resultados filtrados</option>
     </select></label>}
-    <p>{totales.personas.length} participantes · {totales.tickets} tickets aprobados · {dinero(totales.centimos)}</p>
+    <p>Participantes · {totales.personas.length} · Tickets aprobados · {totales.tickets} · {dinero(totales.centimos)}</p>
     {formato === 'participantes' && <p>Una fila por DNI. Incluye pagos pendientes en una columna aparte y excluye los rechazados.</p>}
     {tickets && <p>Una oportunidad por ticket aprobado. {formato === 'recortables' && 'Se imprimen 12 por hoja A4.'}</p>}
     {totales.pendientes > 0 && tickets && <p className={s.aviso}>Aún hay {totales.pendientes} pagos sin revisar.</p>}
