@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Outlet, NavLink } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import { puedeVer } from '../../componentes/kit/adaptadoresAdmin';
 import styles from './AdminLayout.module.css';
 
 const ChevronIcon = ({ open }) => (
@@ -289,6 +290,11 @@ const AdminLayoutViejo = () => {
             </>
           )}
 
+          {puedeVer({ permiso: ['clientes', 'campanas'], todos: true }, adminPermissions) && (
+            <NavLink to="/admin/sorteos-manuales" className={({ isActive }) => isActive ? styles.linkActive + ' ' + styles.link : styles.link}>
+              Sorteos manuales
+            </NavLink>
+          )}
           {canClients && (
             <>
               <h3 className={styles.sidebarGroupTitle} onClick={() => toggleGroup('clientes')}>

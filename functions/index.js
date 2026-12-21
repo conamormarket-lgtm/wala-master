@@ -73,6 +73,11 @@ exports.collectClientFirestoreReads = functions.region('us-central1')
     extraPublicOrigins: (process.env.READ_METRICS_PUBLIC_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean),
   }));
 const db = admin.firestore();
+exports.sorteosManualesAdmin = functions
+  .runWith({ memory: "512MB", timeoutSeconds: 120 })
+  .https.onCall(require("./sorteosManuales").crearServicio({
+    db, bucket: () => admin.storage().bucket(), crearDrbgSha256, elegirGanadoresPonderado,
+  }));
 const PORTAL_USERS_COLLECTION = "portal_clientes_users";
 
 // Configuración de la ruleta. El doc puede no existir: normalizarConfig() da los

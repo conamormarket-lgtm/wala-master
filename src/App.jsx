@@ -200,6 +200,7 @@ const AdminCatalogAttributes = lazy(() => import('./pages/admin/AdminCatalogAttr
 const AdminRecompensas = lazy(() => import('./pages/admin/AdminRecompensas'));
 const AdminEnviosZonas = lazy(() => import('./pages/admin/AdminEnviosZonas'));
 const AdminSorteos = lazy(() => import('./pages/admin/AdminSorteos'));
+const SorteosManuales = lazy(() => import('./pages/admin/sorteosManuales/SorteosManuales'));
 const AdminSorteoDetalle = lazy(() => import('./pages/admin/AdminSorteoDetalle'));
 
 // Sorteo por suscripción (auto-débito): lista/editor de campañas + detalle.
@@ -562,6 +563,7 @@ function App() {
                                       <Route path="retos" element={<AdminRetos />} />
                                       <Route path="misiones" element={<AdminMisiones />} />
                                       <Route path="sorteos" element={<AdminSorteos />} />
+                                      <Route path="sorteos-manuales/:id?" element={<SorteosManuales />} />
                                       <Route path="sorteos/:id" element={<AdminSorteoDetalle />} />
 
                                       {/* Sorteo por suscripción (auto-débito): campañas + detalle. */}

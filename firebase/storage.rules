@@ -31,12 +31,17 @@ service firebase.storage {
       allow read, write: if false;
     }
 
+    // Los comprobantes solo se sirven con el SDK Admin, sin enlaces públicos.
+    match /sorteos_manuales/{allPaths=**} {
+      allow read, write: if false;
+    }
+
     // Cualquier otra carpeta: lectura pública, escritura solo autenticados.
     // (Antes era /{allPaths=**}, que también cubría backups/ y, como las reglas
     // se suman, la dejaba pública.)
     match /{carpeta}/{allPaths=**} {
-      allow read: if carpeta != 'backups';
-      allow write: if request.auth != null && carpeta != 'backups';
+      allow read: if !(carpeta in ['backups', 'sorteos_manuales']);
+      allow write: if request.auth != null && !(carpeta in ['backups', 'sorteos_manuales']);
     }
 
     // Archivos sueltos en la raíz del bucket: igual que antes.

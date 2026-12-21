@@ -569,6 +569,11 @@ service cloud.firestore {
     }
 
     // ═════════════════════════════════════════════════════════════════════════
+    // Los datos del sorteo manual solo pasan por la función administrativa.
+    match /sorteos_manuales/{document=**} {
+      allow read, write: if false;
+    }
+
     // ERP (repo conamormarket-lgtm/sistema)
     // ═════════════════════════════════════════════════════════════════════════
 
@@ -595,7 +600,7 @@ service cloud.firestore {
         'product_view_notifications', 'producto_cliente_personalizado', 'productos_wala', 'recibos',
         'referralClaims', 'referralOrderClaims', 'referrals', 'rewardsCatalog', 'ruletaConfig',
         'ruletaPrizes', 'ruletaWins', 'shippingZones', 'sorteos', 'sorteos_realizados',
-        'sorteos_suscripcion', 'storeConfig', 'storeConfigLogs', 'storefront', 'subOrders',
+        'sorteos_manuales', 'sorteos_suscripcion', 'storeConfig', 'storeConfigLogs', 'storefront', 'subOrders',
         'suggested_packages', 'suscripcionCharges', 'suscriptores', 'tags', 'templates', 'tickets',
         'tienda_brands', 'tienda_categories', 'tienda_collections', 'tienda_encuesta_config',
         'tienda_landing_pages', 'tienda_mockups', 'tienda_themes', 'translations', 'universal_dates',

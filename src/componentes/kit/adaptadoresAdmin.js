@@ -113,6 +113,7 @@ export const MENU_ADMIN = [
       { to: '/admin/notificaciones', texto: 'Notificaciones y ofertas', icono: 'notificaciones', permiso: CAMPANAS },
       { to: '/admin/fechas-importantes', texto: 'Fechas importantes', icono: 'fechas', permiso: CAMPANAS },
       { to: '/admin/sorteos', texto: 'Sorteos y rifas', icono: 'sorteos', permiso: CAMPANAS },
+      { to: '/admin/sorteos-manuales', texto: 'Sorteos manuales', icono: 'sorteos', permiso: ['clientes', 'campanas'], todos: true },
       { to: '/admin/sorteos-suscripcion', texto: 'Sorteo por suscripción', icono: 'suscripcion', permiso: CAMPANAS },
       { to: '/admin/encuestas', texto: 'Encuesta de suscripción', icono: 'encuesta', permiso: CAMPANAS },
       { to: '/admin/popups', texto: 'Popups y anuncios', icono: 'popups', permiso: CAMPANAS },
@@ -3419,7 +3420,8 @@ export function ganadoRuletaDesde(g = {}) {
 const DETALLE_PERMISO = {
   resultados: 'El resumen, productos, visitantes y lo técnico (Clientes y Opiniones, con Datos de clientes).',
   inventario: 'El stock en Productos (sin crear ni editar) y su historial.',
-  clientes: 'En Resultados, Clientes y Opiniones: nombres, correos y teléfonos.',
+  clientes: 'Clientes y Opiniones en Resultados. Con Campañas, también Sorteos manuales y sus comprobantes.',
+  campanas: 'Notificaciones, fechas, sorteos, encuestas y popups. Sorteos manuales requiere también Datos de clientes.',
 };
 // Los que no son un grupo del menú, detrás del grupo al que acompañan.
 const PERMISOS_SUELTOS = {

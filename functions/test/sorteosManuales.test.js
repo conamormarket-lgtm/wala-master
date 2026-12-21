@@ -1,0 +1,135 @@
+"use strict";
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { randomUUID } = require("node:crypto");
+const { datosPago, comprobante, resolver, crearServicio } = require("../sorteosManuales");
+
+const base = { nombre: "María Díaz", dni: "00112233", celular: "999000111", metodo: "Efectivo", centimos: 2150, cantidad: 3 };
+const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
+
+test("Valida DNI, celular, céntimos, tickets y referencia de pagos digitales", () => {
+  for (const cambio of [{ dni: "123" }, { celular: "123" }, { cantidad: 0 }, { cantidad: 1.2 },
+    { centimos: 21.55 }, { centimos: -1 }, { metodo: "Plin" }, { metodo: "Tarjeta" }]) {
+    assert.throws(() => datosPago({ ...base, ...cambio }), { code: "invalid-argument" });
+  }
+  assert.equal(datosPago({ ...base, celular: "+51 999 000 111" }).celular, base.celular);
+  assert.equal(datosPago({ ...base, operacion: " 00ab " }).operacion, "00AB");
+});
+
+test("Exige comprobante excepto para efectivo y descarta archivos ajenos", () => {
+  assert.equal(comprobante(null, "Efectivo"), null);
+  assert.equal(comprobante(png, "Yape").tipo, "image/png");
+  assert.throws(() => comprobante(null, "Yape"));
+  assert.throws(() => comprobante(Buffer.from("<script>alert(1)</script>").toString("base64"), "Plin"));
+  assert.throws(() => comprobante("a".repeat(6000000), "Yape"));
+});
+
+test("Al sortear se suman los rangos de cada DNI, sin oportunidades base", () => {
+  const pagos = [{ ...base, desde: 1, hasta: 3 }, { ...base, dni: "77777777", cantidad: 1, desde: 4, hasta: 4 },
+    { ...base, cantidad: 2, desde: 5, hasta: 6 }];
+  const motor = {
+    crearDrbgSha256: () => n => n - 1,
+    elegirGanadoresPonderado(pool) {
+      assert.deepEqual(pool.map(p => p.peso), [5, 1]);
+      return pool;
+    },
+  };
+  const r = resolver(pagos, { modalidad: "digital", ganadores: 2 }, motor);
+  assert.deepEqual(r.ganadores.map(g => g.ticket), [6, 4]);
+  for (const numeros of [[1, 5], [1, 7]]) {
+    assert.throws(() => resolver(pagos, { modalidad: "fisico", numeros, ganadores: 2 }));
+  }
+  assert.equal(resolver(pagos, { modalidad: "fisico", numeros: [4], ganadores: 1 }).ganadores[0].dni, "77777777");
+});
+
+test("Rechaza consultas sin sesión, de supervisión y sin permiso de clientes", async () => {
+  const db = { collection: () => ({ doc: () => ({ get: async () => ({ data: () => ({ permissions: ["manage_design"] }) }) }) }) };
+  const ejecutar = crearServicio({ db });
+  await assert.rejects(ejecutar({}, {}), { code: "unauthenticated" });
+  for (const token of [{ admin: true, metricsOnly: true }, { email: "user@demo.test", email_verified: true }, {}]) {
+    await assert.rejects(ejecutar({ accion: "listar" }, { auth: { uid: "1", token } }), { code: "permission-denied" });
+  }
+});
+
+test("Se requieren los dos permisos del panel o un perfil equivalente", async () => {
+  const ctx = { auth: { uid: 'prueba', token: { email: 'prueba@example.com', email_verified: true } } };
+  for (const [permissions, ok] of [[['campanas'], false], [['clientes'], false], [['clientes','campanas'], true],
+    [['superadmin'], true], [['manage_clients'], true], [['manage_design'], false]]) {
+    const db = { collection: () => ({
+      doc: () => ({ get: async () => ({ exists: true, data: () => ({ permissions }) }) }),
+      orderBy: () => ({ select: () => ({ get: async () => ({ docs: [] }) }) }),
+    }) };
+    const request = crearServicio({ db })({ accion: 'listar' }, ctx);
+    if (ok) assert.deepEqual(await request, []);
+    else await assert.rejects(request, { code: 'permission-denied' });
+  }
+});
+
+const local = ["FIRESTORE_EMULATOR_HOST", "FIREBASE_STORAGE_EMULATOR_HOST"]
+  .every(key => /^(localhost|127\.0\.0\.1):\d+$/.test(process.env[key] || ""));
+
+test("Emuladores: alta, comprobante, concurrencia, revisión, cierre y aislamiento", { skip: !local }, async () => {
+  process.env.GCLOUD_PROJECT = "demo-wala";
+  process.env.FIREBASE_CONFIG = JSON.stringify({ projectId: "demo-wala", storageBucket: "demo-wala.appspot.com" });
+  const servicio = require("../index").sorteosManualesAdmin;
+  const admin = require("firebase-admin");
+  const db = admin.firestore();
+  const id = randomUUID();
+  const ctx = { auth: { uid: "prueba", token: { admin: true } } };
+  const llamar = (accion, args = {}) => servicio.run({ id, ...args, accion }, ctx);
+  const reg = args => llamar("registrar", { ...base, pagoId: randomUUID(), ...args });
+  const nuevo = { metodo: "Yape", operacion: "00-777", base64: png, pagoId: randomUUID() };
+  try {
+    await llamar("crear", { nombre: "Prueba local" });
+    await Promise.all([reg(nuevo), reg(nuevo)]);
+    let { campana, pagos } = await llamar("detalle");
+    assert.equal(campana.registros, 1);
+    assert.equal(campana.tickets, 0);
+    assert.equal(pagos[0].archivo, undefined);
+    assert.equal((await llamar("comprobante", { pagoId: nuevo.pagoId })).base64, png);
+    const privado = (await db.doc('sorteos_manuales/' + id + '/pagos/' + nuevo.pagoId).get()).data().archivo.ruta;
+    const url = 'http://' + process.env.FIREBASE_STORAGE_EMULATOR_HOST + '/v0/b/demo-wala.appspot.com/o/' + encodeURIComponent(privado);
+    assert.ok([401, 403].includes((await fetch(url + '?alt=media')).status));
+    const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
+    if (/^(localhost|127\.0\.0\.1):\d+$/.test(authHost)) {
+      const res = await fetch('http://' + authHost + '/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"returnSecureToken":true}',
+      });
+      const { idToken } = await res.json();
+      assert.ok(idToken);
+      const headers = { Authorization: 'Bearer ' + idToken };
+      const ruta = 'http://' + process.env.FIRESTORE_EMULATOR_HOST +
+        '/v1/projects/demo-wala/databases/(default)/documents/sorteos_manuales/' + id;
+      for (const enlace of [ruta, ruta + '/pagos/' + nuevo.pagoId, url + '?alt=media']) {
+        assert.equal((await fetch(enlace, { headers })).status, 403);
+      }
+      assert.equal((await fetch(ruta, { headers, method: 'PATCH', body: '{"fields":{}}' })).status, 403);
+    }
+    await assert.rejects(reg({ ...nuevo, pagoId: randomUUID(), operacion: "2222" }), { code: "already-exists" });
+    await assert.rejects(reg({ ...nuevo, pagoId: randomUUID(), operacion: "00777",
+      base64: Buffer.from("%PDF-1.7\nsample\n%%EOF").toString("base64") }), { code: "already-exists" });
+    await assert.rejects(llamar("cerrar", { revision: campana.revision }), { code: "failed-precondition" });
+    await llamar("revisar", { pagoId: nuevo.pagoId, estado: "rechazado", motivo: "Error de registro" });
+    const a = await reg({ ...nuevo, pagoId: randomUUID() });
+    const b = await reg({ dni: "88888888" });
+    await Promise.all([a,b].map(p => llamar("revisar", { pagoId: p.id, estado: "aprobado" })));
+    await assert.rejects(llamar("revisar", { pagoId: a.id, estado: "aprobado" }), { code: "failed-precondition" });
+    const datos = await llamar("detalle");
+    await assert.rejects(llamar("verificar", { revision: campana.revision }), { code: "aborted" });
+    assert.ok((await llamar("verificar", { revision: datos.campana.revision })).ok);
+    assert.equal(datos.campana.centimos, 4300);
+    assert.equal(datos.campana.pendientes, 0);
+    assert.equal(datos.campana.tickets, 6);
+    assert.deepEqual(datos.pagos.slice(1).map(p => p.desde).sort(), [1, 4]);
+    await assert.rejects(llamar("cerrar", { revision: campana.revision }), { code: "aborted" });
+    const cierre = { revision: datos.campana.revision, modalidad: "digital", ganadores: 2 };
+    const cierres = await Promise.allSettled([llamar("cerrar", cierre), llamar("cerrar", cierre)]);
+    assert.equal(cierres.filter(r => r.status === "fulfilled").length, 1);
+    const fin = (await llamar("detalle")).campana;
+    assert.equal(new Set(fin.resultado.ganadores.map(g => g.dni)).size, 2);
+    await assert.rejects(reg({ aprobado: true }), { code: "failed-precondition" });
+    assert.equal((await db.doc("sorteos/" + id).get()).exists, false);
+  } finally {
+    await admin.app().delete();
+  }
+});

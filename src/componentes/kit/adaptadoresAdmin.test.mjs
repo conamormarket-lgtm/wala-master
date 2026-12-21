@@ -31,6 +31,15 @@ test('la ficha de venta sobrevive al editor actual, los borradores y una edició
   assert.equal(Object.hasOwn(fichaAProducto(legacy), 'detailComposition'), false);
 });
 
+test('sorteos manuales requieren Campañas y Datos de clientes', () => {
+  const visible = permisos => rutas(menuAdminPara(permisos)).includes('/admin/sorteos-manuales');
+  assert.equal(visible(['campanas']), false);
+  assert.equal(visible(['clientes']), false);
+  assert.ok(visible(['clientes', 'campanas']));
+  assert.ok(visible(['manage_clients']));
+  assert.ok(visible(['superadmin']));
+});
+
 test('superadmin ve todo, también la configuración', () => {
   const r = rutas(menuAdminPara(['superadmin']));
   assert.ok(r.includes('/admin/configuracion'));

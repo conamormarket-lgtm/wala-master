@@ -11,6 +11,10 @@ const pdf = { size: 1000, contentType: 'application/pdf' };
 
 // [descripción, esperado, auth, método, ruta, recurso nuevo]
 const CASOS = [
+  ['comprobante privado sin sesión', 'DENY', null, 'get', 'sorteos_manuales/S1/P1/archivo'],
+  ['comprobante privado con sesión', 'DENY', anon, 'get', 'sorteos_manuales/S1/P1/archivo'],
+  ['subida directa de comprobante', 'DENY', anon, 'create', 'sorteos_manuales/S1/P1/archivo', img],
+  ['borrado directo de comprobante', 'DENY', anon, 'delete', 'sorteos_manuales/S1/P1/archivo'],
   ['listar backups sin sesión', 'DENY', null, 'list', 'backups/x.json'],
   ['leer backup sin sesión', 'DENY', null, 'get', 'backups/aimunay/b.json'],
   ['leer backup con sesión anónima', 'DENY', anon, 'get', 'backups/b.json'],

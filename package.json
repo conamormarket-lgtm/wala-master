@@ -21,6 +21,8 @@
     "formik": "^2.4.5",
     "framer-motion": "^10.18.0",
     "html2canvas": "^1.4.1",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "jszip": "^3.10.1",
     "lucide-react": "^1.8.0",
     "react": "^18.2.0",
@@ -31,6 +33,7 @@
     "react-router-dom": "^6.30.3",
     "react-select": "^5.8.0",
     "recharts": "^2.10.3",
+    "write-excel-file": "^4.1.21",
     "yup": "^1.3.3"
   },
   "scripts": {
@@ -62,6 +65,7 @@
     "deploy:vercel:prod": "npx vercel --prod",
     "test:functions": "node functions/test/economyLogic.test.js && node functions/test/internationalAdvanceLogic.test.js && node functions/test/ruletaLogic.test.js && node functions/test/catalogPricing.test.js && node functions/test/fechasLogic.test.js && node functions/test/ordersLogic.test.js && node functions/test/productViewLogic.test.js && node functions/test/comunidadLogic.test.js && node functions/test/referidosLogic.test.js && node functions/test/bolitasLogic.test.js",
     "test:meta-pixel": "node --test src/services/analytics/metaPixel.test.mjs",
+    "test:sorteos-manuales": "node --test functions/test/sorteosManuales.test.js src/pages/admin/sorteosManuales/modelo.test.mjs",
     "test:product-interest": "node --test src/services/analytics/productInterest.test.mjs",
     "test:landing-funnel": "node --test src/services/analytics/landingFunnel.test.mjs && node --experimental-vm-modules --test scripts/test/landingFunnelIntegration.test.mjs",
     "test:lumi-funnel": "node --test src/services/analytics/lumiFunnel.test.mjs && node --experimental-vm-modules --test scripts/test/lumiFunnelIntegration.test.mjs",

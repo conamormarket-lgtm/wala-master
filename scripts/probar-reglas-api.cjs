@@ -30,6 +30,10 @@ const rol = (nombre, permissions) => {
 };
 
 const casos = [
+  ['DENY', 'sorteo manual sin sesión', { method: 'get', path: `${DOCS}/sorteos_manuales/S1` }],
+  ['DENY', 'ERP no lee datos de participantes', { auth: anonimo, method: 'get', path: `${DOCS}/sorteos_manuales/S1/pagos/P1` }],
+  ['DENY', 'un cliente no crea tickets', { auth: cliente('U1'), method: 'create', path: `${DOCS}/sorteos_manuales/S1/pagos/P1`, resource: { data: { estado: 'aprobado' } } }],
+  ['DENY', 'incluso el panel necesita la función', { auth: { uid: 'A', token: { admin: true } }, method: 'get', path: `${DOCS}/sorteos_manuales/S1` }],
   // Libreta de direcciones
   ['ALLOW', 'dueño lee su libreta', { auth: cliente('U1'), method: 'get', path: `${DOCS}/wala_direcciones/U1` }],
   ['DENY', 'otro cliente no la lee', { auth: cliente('U2'), method: 'get', path: `${DOCS}/wala_direcciones/U1` }],
@@ -78,7 +82,8 @@ const casos = [
     // `existente`: el documento que ya está (resource en una lectura); va aparte de la petición.
     testSuite: {
       testCases: casos.map(([expectation, , { existente, ...request }, functionMocks]) => ({
-        expectation, request, ...(existente && { resource: existente }), ...(functionMocks && { functionMocks }),
+        // Sin sesión request.auth es null. Omitir la clave causa un error de evaluación en projects.test.
+        expectation, request: { auth: null, ...request }, ...(existente && { resource: existente }), ...(functionMocks && { functionMocks }),
       })),
     },
   };
