@@ -20,6 +20,12 @@ Cada unidad ocupa un puesto en el orden de la lista. Una bicicleta y dos vales r
 - En **Imprimir y exportar → Ganadores y premios** se descarga el resultado completo con puesto, premio, ganador, DNI y ticket, aunque haya filtros en el panel.
 - Los sorteos anteriores conservan su premio y el número libre de ganadores hasta que se guarde una lista de premios. El historial cerrado mantiene los datos originales.
 
+## Precios y proveedores
+
+Al crear o editar un sorteo abierto puedes indicar el precio de costo, el precio de venta y el proveedor de cada premio. Los tres son opcionales. Los precios se ingresan en soles por unidad, con punto o coma y hasta dos decimales. Un costo de cero permite registrar una donación. Un campo vacío indica que aún falta el dato.
+
+El panel **Precios y proveedores** conserva la información después del cierre. Calcula cada total multiplicando el precio unitario por la cantidad y muestra **Por completar** si falta algún precio de ese tipo. Estos datos son internos. No afectan la recaudación, la entrega de premios ni los informes de ganadores.
+
 ## Datos y publicación
 
 - Se usa la callable `sorteosManualesAdmin`. La colección exclusiva `sorteos_manuales` tiene subcolecciones `personas`, `pagos` y `reservas`. Cada movimiento cambia la revisión de la campaña. Los listados se consultan en bloques de 300 y se comprueba la revisión antes de imprimir.

@@ -43,6 +43,10 @@ function datosCampana(d, anterior = {}) {
   // Una pestaña antigua solo conoce el campo singular y podría borrar el resto al editar.
   exigir(!anterior.premios?.length || d.premios !== undefined,
     "Actualiza la página para editar los premios de este sorteo.", "failed-precondition");
+  // El primer editor de múltiples premios solo reenviaba el nombre y la cantidad.
+  const tienePrecios = anterior.premios?.some(p => p.costoCentimos != null || p.ventaCentimos != null || p.proveedor);
+  exigir(!tienePrecios || d.versionPremios === 2,
+    "Actualiza la página para conservar los precios y proveedores.", "failed-precondition");
   const lista = d.premios === undefined ? [] : d.premios;
   exigir(Array.isArray(lista) && lista.length <= 50, "El sorteo admite hasta 50 premios.");
   let total = 0;
@@ -52,7 +56,19 @@ function datosCampana(d, anterior = {}) {
     exigir(Number.isInteger(item.cantidad) && item.cantidad > 0, "Ingresa una cantidad entera positiva por premio.");
     total += item.cantidad;
     exigir(total <= 50, "El sorteo admite hasta 50 premios en total.");
-    return { nombre, cantidad: item.cantidad };
+    const premio = { nombre, cantidad: item.cantidad };
+    for (const campo of ["costoCentimos", "ventaCentimos"]) {
+      const valor = item[campo];
+      if (valor == null) continue;
+      exigir(Number.isSafeInteger(valor) && valor >= 0 && valor <= 99999999,
+        "Revisa los precios del premio " + (i + 1) + ". Se admiten de S/ 0 a S/ 999 999,99.");
+      premio[campo] = valor;
+    }
+    const proveedor = texto(item.proveedor);
+    exigir(item.proveedor == null || (typeof item.proveedor === "string" && proveedor.length <= 160),
+      "El proveedor del premio " + (i + 1) + " admite hasta 160 caracteres.");
+    if (proveedor) premio.proveedor = proveedor;
+    return premio;
   });
   const premio = d.premios === undefined ? texto(d.premio) : (premios[0]?.nombre || "");
   exigir(premio.length <= 160, "El premio admite hasta 160 caracteres.");
@@ -288,7 +304,10 @@ function crearServicio({ db, bucket, ...motor }) {
     if (d?.accion === "listar") {
       const snap = await raiz.orderBy("creado", "desc").select("nombre", "fecha", "premio", "premios", "estado",
         "tickets", "pendientes", "centimos", "registros", "creado").get();
-      return snap.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+      return snap.docs.map(doc => {
+        const { premios = [], ...datos } = doc.data();
+        return { ...datos, id: doc.id, premios: premios.map(({ nombre, cantidad }) => ({ nombre, cantidad })) };
+      });
     }
     const ref = raiz.doc(id(d?.id));
     switch (d.accion) {

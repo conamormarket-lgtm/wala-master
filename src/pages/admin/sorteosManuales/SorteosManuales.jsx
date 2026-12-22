@@ -8,7 +8,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { puedeVer } from '../../../componentes/kit/adaptadoresAdmin';
 import { llamar, leerArchivo } from './api';
 import { Campana, DetallePago, Dialogo, Finalizar, Registro, Salida } from './Formularios';
-import { calendario, dinero, fecha, filtrar, filtrosVacios, incorporar, leerDetalle, metodos, numero, puestos, rango, resumen, rotuloPremios } from './modelo.mjs';
+import { calendario, dinero, fecha, filtrar, filtrosVacios, incorporar, leerDetalle, metodos, numero, puestos, rango, resumen, rotuloPremios, totalPremios } from './modelo.mjs';
 import s from './Sorteos.module.css';
 
 const ruta = '/admin/sorteos-manuales';
@@ -52,6 +52,27 @@ function Indicadores({ totales }) {
       <span><Icono size={17} />{nombre}</span><strong>{valor}</strong><small>{detalle}</small>
     </div>)}
   </div>;
+}
+
+function PreciosPremios({ premios }) {
+  if (!premios?.some(p => p.costoCentimos != null || p.ventaCentimos != null || p.proveedor)) return null;
+  const precio = valor => valor == null ? '—' : dinero(valor);
+  const costo = totalPremios(premios, 'costoCentimos');
+  const venta = totalPremios(premios, 'ventaCentimos');
+  return <details className={s.ordenPremios}>
+    <summary>Precios y proveedores</summary>
+    <div className={s.detallePrecios}>
+      {premios.map((p, i) => <div className={s.fichaPrecio} key={i}>
+        <div><b>{p.nombre} × {p.cantidad}</b><small>Proveedor · {p.proveedor || 'Sin registrar'}</small></div>
+        <div><small>Costo unitario</small>{precio(p.costoCentimos)}</div>
+        <div><small>Venta unitaria</small>{precio(p.ventaCentimos)}</div>
+      </div>)}
+    </div>
+    <div className={s.totalesPremios}>
+      <span>Costo total <strong>{costo == null ? 'Por completar' : dinero(costo)}</strong></span>
+      <span>Valor total de venta <strong>{venta == null ? 'Por completar' : dinero(venta)}</strong></span>
+    </div>
+  </details>;
 }
 
 function Ganadores({ campana }) {
@@ -238,6 +259,7 @@ function Panel({ id }) {
         <summary>Orden de entrega · {numeroPremios} ganadores</summary>
         <ol>{campana.premios.map((p, i) => <li key={i}>{p.nombre} <strong>× {p.cantidad}</strong></li>)}</ol>
       </details>}
+      <PreciosPremios premios={campana.premios} />
       <Ganadores campana={campana} />
       <Indicadores totales={todos} />
       <div className={s.panel}>

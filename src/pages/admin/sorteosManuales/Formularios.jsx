@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Download, FileSpreadsheet, FileText, Plus, Printer, Trash2, X } from 'lucide-react';
 import { cargarComprobante, llamar } from './api';
-import { dinero, fecha, formatos, metodos, puestos, rango, resumen } from './modelo.mjs';
+import { dinero, editarPremio, fecha, formatos, guardarPremio, metodos, patronPrecio, puestos, rango, resumen } from './modelo.mjs';
 import s from './Sorteos.module.css';
 
 export function Dialogo({ titulo, cerrar, ocupado, error, children }) {
@@ -23,14 +23,14 @@ export function Dialogo({ titulo, cerrar, ocupado, error, children }) {
   );
 }
 
-function filaPremio(nombre = '', cantidad = 1) {
-  return { clave: crypto.randomUUID(), nombre, cantidad };
+function filaPremio(premio) {
+  return { clave: crypto.randomUUID(), ...editarPremio(premio) };
 }
 
 export function Campana({ actual, guardar }) {
   const [id] = useState(() => actual?.id || crypto.randomUUID());
   const [filas, setFilas] = useState(() => actual?.premios?.length
-    ? actual.premios.map(p => filaPremio(p.nombre, p.cantidad)) : [filaPremio(actual?.premio)]);
+    ? actual.premios.map(filaPremio) : [filaPremio({ nombre: actual?.premio })]);
   const total = filas.reduce((n, p) => n + (p.nombre.trim() ? Number(p.cantidad) : 0), 0);
   function cambiar(i, cambio) {
     setFilas(filas.map((p, j) => i === j ? { ...p, ...cambio } : p));
@@ -43,19 +43,22 @@ export function Campana({ actual, guardar }) {
   return (
     <form onSubmit={e => {
       e.preventDefault();
-      const premios = filas.filter(p => p.nombre.trim()).map(p => ({ nombre: p.nombre.trim(), cantidad: Number(p.cantidad) }));
-      guardar(actual ? 'editar' : 'crear', { id, revision: actual?.revision, premios,
+      const premios = filas.filter(p => p.nombre.trim()).map(guardarPremio);
+      guardar(actual ? 'editar' : 'crear', { id, revision: actual?.revision, premios, versionPremios: 2,
         ...Object.fromEntries(new FormData(e.currentTarget)) });
     }}>
-      <label>Nombre del sorteo<input name="nombre" required minLength={3} maxLength={90}
-        placeholder="Ej. Sorteo de verano" defaultValue={actual?.nombre} /></label>
-      <label>Fecha prevista<input name="fecha" type="date" defaultValue={actual?.fecha} /></label>
+      <div className={s.datosSorteo}>
+        <label>Nombre del sorteo<input name="nombre" required minLength={3} maxLength={90}
+          placeholder="Ej. Sorteo de verano" defaultValue={actual?.nombre} /></label>
+        <label>Fecha prevista<input name="fecha" type="date" defaultValue={actual?.fecha} /></label>
+      </div>
       <div className={s.premios}>
         <div className={s.linea}><h3>Premios</h3><strong>{total} de 50</strong></div>
-        <p>Se entregan en este orden. Cada unidad corresponde a un ganador distinto.</p>
+        <p>Cada unidad se entrega a un ganador distinto, en este orden. Los precios por unidad y el proveedor son opcionales.</p>
         {filas.map((p, i) => <div key={p.clave} className={s.premioFila}>
           <label>Premio {i + 1}
-            <input maxLength={160} required={filas.length > 1 || Number(p.cantidad) > 1} pattern=".*\S.*"
+            <input maxLength={160} pattern=".*\S.*"
+              required={filas.length > 1 || Number(p.cantidad) > 1 || !!(p.costo || p.venta || p.proveedor.trim())}
               placeholder={i ? 'Ej. Vale de compra' : 'Ej. Bicicleta'} value={p.nombre}
               onChange={e => cambiar(i, { nombre: e.target.value })} />
           </label>
@@ -66,6 +69,18 @@ export function Campana({ actual, guardar }) {
             <button type="button" aria-label={'Bajar premio ' + (i + 1)} disabled={i === filas.length - 1} onClick={() => mover(i, i + 1)}><ArrowDown size={15} /></button>
             <button type="button" aria-label={'Quitar premio ' + (i + 1)} onClick={() => setFilas(filas.filter(f => f !== p))}><Trash2 size={15} /></button>
           </div>}
+          <div className={s.preciosPremio}>
+            {['costo', 'venta'].map(campo => <label key={campo}>Precio de {campo} (S/)
+              <input inputMode="decimal" pattern={patronPrecio} placeholder="0.00"
+                title="Usa hasta seis dígitos y dos decimales, por ejemplo 25.50"
+                aria-label={'Precio de ' + campo + ' del premio ' + (i + 1) + ' (S/)'}
+                value={p[campo]} onChange={e => cambiar(i, { [campo]: e.target.value })} />
+            </label>)}
+            <label>Proveedor
+              <input maxLength={160} placeholder="Nombre o razón social" aria-label={'Proveedor del premio ' + (i + 1)}
+                value={p.proveedor} onChange={e => cambiar(i, { proveedor: e.target.value })} />
+            </label>
+          </div>
         </div>)}
         {total > 50 && <p className={s.error}>Reduce las cantidades para no superar los 50 premios.</p>}
         <button type="button" disabled={total >= 50 || filas.length >= 50}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dia, filtrar, filtrosVacios, incorporar, leerDetalle, listado, puestos, resumen, rotuloPremios } from './modelo.mjs';
+import { dia, editarPremio, filtrar, filtrosVacios, guardarPremio, incorporar, leerDetalle, listado, patronPrecio, puestos, resumen, rotuloPremios, totalPremios } from './modelo.mjs';
 import { excel, pdf } from './exportar.mjs';
 
 const pago = { creado: Date.parse('2026-12-02T04:59:59Z'), nombre: 'Mónica Pérez', dni: '00123456',
@@ -57,8 +57,25 @@ test('Incorpora registros consecutivos y pide recargar si otro operador hizo cam
   assert.equal(incorporar(datos, { revision: 3, pago }), null);
 });
 
+test('Los precios admiten coma o punto, distinguen cero y vacío y se suman por cantidad', () => {
+  const patron = new RegExp('^' + patronPrecio + '$');
+  for (const v of ['0', '0,00', '0.01', '999999.99', '12,5']) assert.ok(patron.test(v));
+  for (const v of ['-1', '12.512', '1.200,00', '1000000', '1e2']) assert.ok(!patron.test(v));
+  const sinPrecios = editarPremio({ nombre: 'Vale', cantidad: 2 });
+  assert.equal(sinPrecios.costo, '');
+  assert.equal(guardarPremio(sinPrecios).ventaCentimos, null);
+  const vale = guardarPremio({ ...sinPrecios, costo: '0', venta: '19,9', proveedor: '  Tienda ' });
+  assert.deepEqual(vale, { nombre: 'Vale', cantidad: 2, costoCentimos: 0, ventaCentimos: 1990, proveedor: 'Tienda' });
+  assert.equal(editarPremio(vale).costo, '0.00');
+  assert.deepEqual(guardarPremio(editarPremio(vale)), vale);
+  const kit = guardarPremio({ ...sinPrecios, nombre: 'Kit', costo: '10.29' });
+  assert.equal(totalPremios([kit, vale], 'costoCentimos'), 2058);
+  assert.equal(totalPremios([kit, vale], 'ventaCentimos'), null);
+  assert.equal(totalPremios([vale], 'ventaCentimos'), 3980);
+});
+
 test('Los puestos y la exportación conservan el premio de cada ganador y el formato anterior', async () => {
-  const premios = [{ nombre: 'Bici', cantidad: 1 }, { nombre: 'Vale', cantidad: 2 }];
+  const premios = [{ nombre: 'Bici', cantidad: 1 }, { nombre: 'Vale', cantidad: 2, proveedor: 'Privado', costoCentimos: 1234, ventaCentimos: 5678 }];
   const orden = puestos({ premios });
   assert.deepEqual(orden, ['Bici', 'Vale', 'Vale']);
   const ganadores = orden.map((premio, i) => ({ nombre: 'Persona ' + i, premio, dni: '0000000' + i, ticket: 3 - i }));

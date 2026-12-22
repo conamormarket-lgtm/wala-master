@@ -86,6 +86,34 @@ export function incorporar({ campana, pagos }, { pago, revision }) {
   return { pagos: lista, campana: { ...campana, revision, centimos, tickets, pendientes, registros: lista.length } };
 }
 
+export const patronPrecio = '[0-9]{1,6}([.,][0-9]{1,2})?';
+
+function centimosDePrecio(valor) {
+  if (!valor) return null;
+  const [soles, fraccion = ''] = valor.split(/[.,]/);
+  return Number(soles) * 100 + Number(fraccion.padEnd(2, '0'));
+}
+
+export function editarPremio(p = {}) {
+  return {
+    nombre: p.nombre || '', cantidad: p.cantidad ?? 1, proveedor: p.proveedor || '',
+    costo: p.costoCentimos == null ? '' : (p.costoCentimos / 100).toFixed(2),
+    venta: p.ventaCentimos == null ? '' : (p.ventaCentimos / 100).toFixed(2),
+  };
+}
+
+export function guardarPremio(p) {
+  return {
+    nombre: p.nombre.trim(), cantidad: Number(p.cantidad), proveedor: p.proveedor.trim(),
+    costoCentimos: centimosDePrecio(p.costo), ventaCentimos: centimosDePrecio(p.venta),
+  };
+}
+
+export function totalPremios(premios, campo) {
+  if (premios.some(p => p[campo] == null)) return null;
+  return premios.reduce((suma, p) => suma + p[campo] * p.cantidad, 0);
+}
+
 export function puestos(campana) {
   return (campana.premios || []).flatMap(({ nombre, cantidad }) => Array(cantidad).fill(nombre));
 }

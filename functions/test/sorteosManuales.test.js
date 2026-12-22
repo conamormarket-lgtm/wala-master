@@ -19,6 +19,26 @@ test("Valida premios, cantidades, límite total y edición con un cliente antigu
   assert.equal(datosCampana({ nombre: "Demo", premio: "Radio" }).premio, "Radio");
 });
 
+test("Precios unitarios y proveedor opcionales, con cero explícito y sin sobrescritura por clientes antiguos", () => {
+  const basico = { nombre: "Radio", cantidad: 2 };
+  const crear = valores => datosCampana({ nombre: "Demo", premios: [{ ...basico, ...valores }] });
+  const anterior = crear({ costoCentimos: 0, ventaCentimos: 1995, proveedor: "  Donante   Uno " });
+  assert.deepEqual(anterior.premios[0], { ...basico, costoCentimos: 0, ventaCentimos: 1995, proveedor: "Donante Uno" });
+  assert.deepEqual(crear({ costoCentimos: null, ventaCentimos: null, proveedor: " " }).premios[0], basico);
+  assert.equal(crear({ ventaCentimos: 99999999 }).premios[0].ventaCentimos, 99999999);
+  for (const campo of ["costoCentimos", "ventaCentimos"]) {
+    for (const valor of [-1, 1.5, "1500", 100000000, Infinity, NaN, false]) {
+      assert.throws(() => crear({ [campo]: valor }), { code: "invalid-argument" });
+    }
+  }
+  for (const proveedor of [123, {}, "x".repeat(161)]) {
+    assert.throws(() => crear({ proveedor }), { code: "invalid-argument" });
+  }
+  const editar = { nombre: "Nuevo nombre", premios: [basico] };
+  assert.throws(() => datosCampana(editar, anterior), { code: "failed-precondition" });
+  assert.deepEqual(datosCampana({ ...editar, versionPremios: 2 }, anterior).premios, [basico]);
+});
+
 test("El orden guardado asigna un ganador distinto por unidad en ambas modalidades", () => {
   const entradas = [1, 2, 3].map(n => ({ ...base, dni: String(n), cantidad: 1, desde: n, hasta: n }));
   const campana = datosCampana({ nombre: "Demo", premios: [{ nombre: "Bici", cantidad: 1 }, { nombre: "Vale", cantidad: 2 }] });
@@ -152,11 +172,15 @@ test("Emuladores: alta, comprobante, concurrencia, revisión, cierre y aislamien
     assert.equal(datos.campana.tickets, 6);
     assert.deepEqual(datos.pagos.slice(1).map(p => p.desde).sort(), [1, 4]);
     await assert.rejects(llamar("cerrar", { revision: campana.revision }), { code: "aborted" });
-    const premios = [{ nombre: "Bicicleta", cantidad: 1 }, { nombre: "Vale", cantidad: 1 }];
+    const premios = [{ nombre: "Bicicleta", cantidad: 1, proveedor: "Taller", costoCentimos: 9200, ventaCentimos: 15999 },
+      { nombre: "Vale", cantidad: 1, costoCentimos: 0 }];
     await llamar("editar", { nombre: "Prueba local", revision: datos.campana.revision, premios });
     const editada = (await llamar("detalle")).campana;
     assert.deepEqual(editada.premios, premios);
-    assert.deepEqual((await llamar("listar")).find(c => c.id === id).premios, premios);
+    assert.deepEqual((await llamar("listar")).find(c => c.id === id).premios,
+      [{ nombre: "Bicicleta", cantidad: 1 }, { nombre: "Vale", cantidad: 1 }]);
+    await assert.rejects(llamar("editar", { nombre: "Prueba local", revision: editada.revision, premios: [] }),
+      { code: "failed-precondition" });
     const cierre = { revision: editada.revision, modalidad: "digital", ganadores: 2 };
     await assert.rejects(llamar("cerrar", { ...cierre, revision: datos.campana.revision }), { code: "aborted" });
     await assert.rejects(llamar("cerrar", { ...cierre, ganadores: 1 }), { code: "invalid-argument" });
@@ -165,6 +189,11 @@ test("Emuladores: alta, comprobante, concurrencia, revisión, cierre y aislamien
     const fin = (await llamar("detalle")).campana;
     assert.equal(new Set(fin.resultado.ganadores.map(g => g.dni)).size, 2);
     assert.deepEqual(fin.resultado.ganadores.map(g => g.premio), ["Bicicleta", "Vale"]);
+    assert.deepEqual(fin.premios, premios);
+    assert.equal(fin.centimos, 4300);
+    for (const ganador of fin.resultado.ganadores) {
+      assert.deepEqual(Object.keys(ganador).sort(), ["dni", "nombre", "premio", "ticket"]);
+    }
     await assert.rejects(llamar("editar", { nombre: "Prueba local", premios: [], revision: fin.revision }), { code: "failed-precondition" });
     await assert.rejects(reg({ aprobado: true }), { code: "failed-precondition" });
     assert.equal((await db.doc("sorteos/" + id).get()).exists, false);
