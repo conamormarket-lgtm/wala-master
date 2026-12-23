@@ -2,14 +2,13 @@
 
 const crypto = require("node:crypto");
 const { configurarPortal, emitirCodigo, descargar } = require("./consultaSorteoManual");
+const { metodos, texto, claveNombre, nombreValido, celularPeru, operacionValida, reservaOperacion } = require("./identidadSorteoManual");
 const { permisosDelPanel, permisosAlcanzan } = require("./adminAuth");
 const { https: { HttpsError } } = require("firebase-functions");
 
 const ROOT = "sorteos_manuales";
 const MAX_BYTES = 4 * 1024 * 1024;
 const sha = value => crypto.createHash("sha256").update(value).digest("hex");
-const texto = value => typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
-const clave = s => s.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
 // El cliente solo necesita saber si hay un archivo disponible. Nunca recibe su ruta.
 function pagoVisible(id, registro) {
@@ -80,16 +79,16 @@ function datosCampana(d, anterior = {}) {
 
 function datosPago(d) {
   const nombre = texto(d.nombre), dni = texto(d.dni);
-  const celular = texto(d.celular).replace(/[ ()-]/g, "").replace(/^\+?51(?=9\d{8}$)/, "");
+  const celular = celularPeru(d.celular);
   const operacion = texto(d.operacion).toUpperCase();
   const { metodo, centimos, cantidad } = d;
-  exigir(nombre.length >= 3 && nombre.length <= 100 && /\p{L}/u.test(nombre), "Revisa el nombre y los apellidos.");
+  exigir(nombreValido(nombre), "Revisa el nombre y los apellidos.");
   exigir(/^\d{8}$/.test(dni), "El DNI debe tener 8 dígitos.");
   exigir(/^9\d{8}$/.test(celular), "Ingresa un celular peruano de 9 dígitos.");
-  exigir(["Yape", "Plin", "Transferencia", "Efectivo"].includes(metodo), "Método de pago inválido.");
+  exigir(metodos.includes(metodo), "Método de pago inválido.");
   exigir(Number.isSafeInteger(centimos) && centimos > 0 && centimos <= 99999999, "Monto inválido.");
   exigir(Number.isInteger(cantidad) && cantidad > 0 && cantidad <= 10000, "Ingresa de 1 a 10 000 tickets.");
-  exigir((metodo === "Efectivo" && !operacion) || (/^[A-Z0-9][A-Z0-9 ._-]{0,49}$/.test(operacion)),
+  exigir((metodo === "Efectivo" && !operacion) || operacionValida(operacion),
     "Indica el número de operación.");
   return { nombre, dni, celular, metodo, operacion, centimos, cantidad };
 }
@@ -132,7 +131,7 @@ function aprobar(tx, ref, s, pago, usuario) {
 function reservas(ref, p) {
   const locks = ref.collection("reservas");
   const claves = [];
-  if (p.operacion) claves.push(locks.doc("op-" + sha(p.metodo + "|" + p.operacion.replace(/[^A-Z0-9]/g, ""))));
+  if (p.operacion) claves.push(locks.doc(reservaOperacion(p.metodo, p.operacion)));
   if (p.archivo) claves.push(locks.doc("archivo-" + p.archivo.hash));
   return claves;
 }
@@ -170,7 +169,7 @@ async function registrar(db, bucket, ref, d, usuario) {
       exigir(!ocupados.some(x => x.exists), "Ya existe esa operación o ese comprobante en este sorteo.", "already-exists");
       if (titular.exists) {
         const anterior = titular.data();
-        exigir(clave(anterior.nombre) === clave(pago.nombre) && anterior.celular === pago.celular,
+        exigir(claveNombre(anterior.nombre) === claveNombre(pago.nombre) && anterior.celular === pago.celular,
           "El DNI figura con otros datos. Revisa el nombre y el celular.", "failed-precondition");
       }
       const registro = {
@@ -180,7 +179,10 @@ async function registrar(db, bucket, ref, d, usuario) {
       if (d.aprobado === true) Object.assign(registro, aprobar(tx, ref, s, pago, usuario));
       tx.create(pagoRef, registro);
       for (const lock of locks) tx.create(lock, { pagoId: pagoRef.id });
-      tx.set(persona, { nombre: pago.nombre, celular: pago.celular, activos: (titular.data()?.activos || 0) + 1 }, { merge: true });
+      tx.set(persona, {
+        nombre: pago.nombre, nombreClave: claveNombre(pago.nombre), celular: pago.celular,
+        activos: (titular.data()?.activos || 0) + 1,
+      }, { merge: true });
       tx.update(ref, {
         registros: registro.numero, pendientes: s.pendientes + (registro.estado === "pendiente" ? 1 : 0),
         revision: s.revision + 1,

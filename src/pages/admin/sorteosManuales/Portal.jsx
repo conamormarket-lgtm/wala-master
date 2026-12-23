@@ -28,7 +28,7 @@ export function Portal({ campana, guardar }) {
   return <div className={s.ficha}>
     <h3>{campana.nombre}</h3>
     <p>Al activar la consulta, el sorteo y sus premios aparecerán en el portal de Walá.
-      Con un DNI se podrá consultar la inscripción y la cantidad de tickets aprobados.</p>
+      Se podrá consultar la inscripción y la cantidad de tickets aprobados por DNI, nombre completo, celular o número de operación.</p>
     {activo && <>
       <label>Enlace público<input value={url} readOnly onFocus={e => e.target.select()} /></label>
       <div className={s.acciones}>

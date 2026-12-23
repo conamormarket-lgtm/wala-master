@@ -237,6 +237,76 @@ test("Emuladores: alta, comprobante, concurrencia, revisión, cierre y aislamien
       await publicar(false);
       assert.deepEqual((await llamar("detalle")).campana.resultado, fin.resultado);
     });
+    await t.test("La consulta por nombre, celular y operación conserva la privacidad y la ficha del DNI", async () => {
+      const prueba = randomUUID(), anonimo = { rawRequest: { ip: randomUUID() } };
+      const consultar = (accion, dato) => require("../index").consultarSorteoManual.run({ id: prueba, accion, ...dato }, anonimo);
+      const buscar = dato => consultar("estado", dato);
+      const buscarPor = [{ nombre: " MARIA   diaz " }, { celular: "+51 (999) 000-111" }, { operacion: "ab00123" }];
+      await llamar("crear", { id: prueba, nombre: "Búsquedas de prueba" });
+      const pago = await reg({ id: prueba, metodo: "Yape", operacion: "AB-00.123", base64: png });
+      for (const dato of buscarPor) await assert.rejects(buscar(dato), { code: "not-found" });
+      await llamar("portal", { id: prueba, activo: true, revision: 2 });
+      for (const dato of buscarPor) assert.deepEqual(await buscar(dato), { estado: "pendiente", tickets: 0 });
+      await llamar("revisar", { id: prueba, pagoId: pago.id, estado: "aprobado" });
+      await reg({ id: prueba, operacion: "00112233", cantidad: 2, aprobado: true });
+      const { codigo } = await llamar("codigo", { id: prueba, dni: base.dni, celular: base.celular });
+      const ficha = await consultar("ficha", { dni: base.dni, codigo });
+      for (const dato of buscarPor) {
+        assert.deepEqual(await buscar(dato), { estado: "inscrito", tickets: 5 });
+        await assert.rejects(consultar("ficha", dato), { code: "permission-denied" });
+        assert.deepEqual(await consultar("ficha", { ...dato, codigo }), ficha);
+        assert.equal((await consultar("comprobante", { ...dato, codigo, pagoId: pago.id })).base64, png);
+      }
+      for (const dato of [{ nombre: "María" }, { celular: "900000000" }, { operacion: "00123" }]) {
+        assert.deepEqual(await buscar(dato), { estado: "sin_registro", tickets: 0 });
+      }
+      for (const dato of [{}, { nombre: "  " }, { celular: "12345678" }, { operacion: "----" }, { nombre: {} },
+        { nombre: "a".repeat(101) }, { dni: base.dni, celular: base.celular }]) {
+        await assert.rejects(buscar(dato), { code: "invalid-argument" });
+      }
+      const segundo = await reg({ id: prueba, dni: "77777777", nombre: "Maria Diaz", operacion: "AB00123" });
+      for (const dato of buscarPor) assert.deepEqual(await buscar(dato), { estado: "ambiguo", tickets: 0 });
+      await assert.rejects(consultar("ficha", { ...buscarPor[0], codigo }), { code: "permission-denied" });
+      assert.deepEqual(await buscar({ dni: base.dni }), { estado: "inscrito", tickets: 5 });
+      await llamar("revisar", { id: prueba, pagoId: segundo.id, estado: "rechazado", motivo: "Prueba" });
+      for (const dato of buscarPor) assert.deepEqual(await buscar(dato), { estado: "inscrito", tickets: 5 });
+      const otro = await reg({ id: prueba, dni: "00110011", nombre: "Otro titular", celular: "900000002", operacion: "00009999" });
+      assert.deepEqual(await buscar({ operacion: "00009999" }), { estado: "pendiente", tickets: 0 });
+      assert.deepEqual(await buscar({ dni: "00009999" }), { estado: "sin_registro", tickets: 0 });
+      await assert.rejects(consultar("comprobante", { operacion: "00009999", codigo, pagoId: pago.id }), { code: "permission-denied" });
+      await llamar("revisar", { id: prueba, pagoId: otro.id, estado: "rechazado", motivo: "No válido" });
+      assert.deepEqual(await buscar({ operacion: "00009999" }), { estado: "sin_registro", tickets: 0 });
+      const detalle = await llamar("detalle", { id: prueba });
+      await llamar("portal", { id: prueba, activo: false, revision: detalle.campana.revision });
+    });
+    await t.test("Los datos de búsqueda de un sorteo no abren otro y el nombre original sirve en altas anteriores", async () => {
+      const uno = randomUUID(), dos = randomUUID();
+      const ctxPublico = { rawRequest: { ip: randomUUID() } };
+      const ver = (id, dato, accion = "estado") => require("../index").consultarSorteoManual.run({ id, accion, ...dato }, ctxPublico);
+      for (const id of [uno, dos]) {
+        await llamar("crear", { id, nombre: "Consulta por campaña" });
+        await llamar("portal", { id, activo: true, revision: 1 });
+      }
+      try {
+        const operacion = "00004567";
+        await reg({ id: uno, operacion, aprobado: true });
+        const { codigo } = await llamar("codigo", { id: uno, dni: base.dni, celular: base.celular });
+        const titular = db.doc("sorteos_manuales/" + uno + "/personas/" + base.dni);
+        await titular.update({ nombreClave: admin.firestore.FieldValue.delete() });
+        for (const dato of [{ nombre: base.nombre }, { celular: "51999000111" }, { operacion }]) {
+          assert.deepEqual(await ver(uno, dato), { estado: "inscrito", tickets: 3 });
+          assert.deepEqual(await ver(dos, dato), { estado: "sin_registro", tickets: 0 });
+          await assert.rejects(ver(dos, { ...dato, codigo }, "ficha"), { code: "permission-denied" });
+        }
+        await reg({ id: uno, aprobado: true });
+        assert.equal((await ver(uno, { nombre: "maria diaz", codigo }, "ficha")).pagos.length, 2);
+      } finally {
+        for (const id of [uno, dos]) {
+          const { campana } = await llamar("detalle", { id });
+          await llamar("portal", { id, activo: false, revision: campana.revision });
+        }
+      }
+    });
     await t.test("La consulta distingue pendientes, conserva la clave al sumar pagos y limita intentos", async () => {
       const otro = randomUUID();
       const consulta = require("../index").consultarSorteoManual;

@@ -3,12 +3,12 @@ import { Link, useParams } from 'react-router-dom';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import {
   ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, Clock3, Download, FileText, IdCard,
-  LockKeyhole, Search, ShieldCheck, Ticket, Trophy, X,
+  LockKeyhole, Phone, Receipt, Search, ShieldCheck, Ticket, Trophy, UserRound, X,
 } from 'lucide-react';
 import app from '../services/firebase/config';
 import Boton from '../componentes/kit/Boton';
 import { Campo } from '../componentes/kit/Formulario';
-import { Etiqueta } from '../componentes/kit/Etiquetas';
+import { Chip, Etiqueta } from '../componentes/kit/Etiquetas';
 import { EstadoVacio } from '../componentes/kit/Feedback';
 import { Destello, Puntos, Sello, Trazo } from '../componentes/kit/Marca';
 import { IconoWala } from '../componentes/kit/IconosWala';
@@ -115,17 +115,65 @@ function Ficha({ datos, acceso, cerrado }) {
   </>;
 }
 
+const criterios = {
+  dni: { texto: 'DNI', etiqueta: 'Número de DNI', icono: IdCard, placeholder: '8 dígitos', inputMode: 'numeric', maxLength: 8, pattern: '[0-9]{8}' },
+  nombre: { texto: 'Nombre', etiqueta: 'Nombres y apellidos', icono: UserRound, placeholder: 'Nombre completo', minLength: 3, maxLength: 100 },
+  celular: { texto: 'Celular', etiqueta: 'Número de celular', icono: Phone, placeholder: 'Ej. 987 654 321', inputMode: 'tel', maxLength: 24 },
+  operacion: { texto: 'Operación', etiqueta: 'Número de operación', icono: Receipt, placeholder: 'Ej. 00123456', maxLength: 50 },
+};
+
+function CampoBusqueda({ tipo, valor, cambiar, escribir, ocupado }) {
+  const { texto, icono: Icono, ...campo } = criterios[tipo];
+  return <>
+    <fieldset className={s.criterios} disabled={ocupado}>
+      <legend>Buscar por</legend>
+      <div>{Object.entries(criterios).map(([id, opcion]) =>
+        <Chip key={id} activo={id === tipo} tamano="sm" onClick={() => cambiar(id)}>{opcion.texto}</Chip>
+      )}</div>
+    </fieldset>
+    <Campo key={texto} {...campo} icono={<Icono />} required disabled={ocupado} spellCheck={false}
+      autoComplete="off" value={valor} onChange={e => escribir(tipo === 'dni' ? e.target.value.replace(/\D/g, '') : e.target.value)} />
+  </>;
+}
+
+function Resultado({ estado, tipo, valor }) {
+  const inscrito = estado.estado === 'inscrito';
+  const pendiente = estado.estado === 'pendiente';
+  const ambiguo = estado.estado === 'ambiguo';
+  const titulo = {
+    inscrito: '¡Inscripción confirmada!', pendiente: 'Pago en revisión',
+    sin_registro: 'Sin inscripción activa', ambiguo: 'Confirma con tu DNI',
+  }[estado.estado];
+  return <div role="status">
+    <Sello tamano={48} className={s.icono}>{inscrito ? <CheckCircle2 /> : pendiente ? <Clock3 /> : <Search />}</Sello>
+    <h1>{titulo}</h1>
+    {(tipo === 'dni' || tipo === 'celular') && <p>{criterios[tipo].texto} ••••{valor.replace(/\D/g, '').slice(-4)}</p>}
+    {inscrito ? <p className={s.resumen}><Ticket size={20} />{estado.tickets} {estado.tickets === 1 ? 'ticket aprobado' : 'tickets aprobados'}</p> :
+      <p>{ambiguo ? 'Ese dato coincide con más de una persona. Usa tu DNI para identificar tu inscripción.' :
+        pendiente ? 'Recibimos tu registro. Tus tickets se asignarán al aprobar el pago.' :
+          'Revisa el dato y el sorteo o busca de otra forma. Si ya enviaste tu pago, consulta con el organizador.'}</p>}
+  </div>;
+}
+
 function Consulta({ campana, limpiar, sesion }) {
   const inicio = useRef(null);
-  const [dni, setDni] = useState('');
+  const [tipo, setTipo] = useState('dni');
+  const [valor, setValor] = useState('');
   const [codigo, setCodigo] = useState('');
   const [estado, setEstado] = useState(null);
   const [datos, setDatos] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
-  const acceso = { id: campana.id, dni, codigo };
-  const inscrito = estado?.estado === 'inscrito';
-  const ausente = estado?.estado === 'sin_registro';
+  const busqueda = { id: campana.id, [tipo]: valor.trim() };
+  const acceso = { ...busqueda, codigo };
+  const tieneFicha = estado?.estado === 'inscrito' || estado?.estado === 'pendiente';
+
+  function cambiar(criterio) {
+    if (tipo === criterio || ocupado) return;
+    setTipo(criterio);
+    setValor('');
+    setError('');
+  }
 
   // Al cambiar de paso, el teclado y la cabecera fija pueden dejar el resultado
   // por encima del área visible. Conserva la posición si ya se ve el inicio.
@@ -152,7 +200,7 @@ function Consulta({ campana, limpiar, sesion }) {
     setError('');
     try {
       if (estado) setDatos(await consultar('ficha', acceso));
-      else setEstado(await consultar('estado', { id: campana.id, dni }));
+      else setEstado(await consultar('estado', busqueda));
     } catch (err) { setError(mensaje(err)); }
     finally { setOcupado(false); }
   }
@@ -160,32 +208,25 @@ function Consulta({ campana, limpiar, sesion }) {
     {datos ? <Ficha datos={datos} acceso={acceso} cerrado={campana.estado === 'cerrado'} /> : <>
       {!estado ? <>
         <h1>Consulta tu <span className={s.subrayado}>inscripción<Trazo className={s.trazo} /></span></h1>
-        <p>Ingresa el DNI con el que te registraste para verificar si participas en este sorteo.</p>
-      </> : <div role="status">
-        <Sello tamano={48} className={s.icono}>{inscrito ? <CheckCircle2 /> : ausente ? <Search /> : <Clock3 />}</Sello>
-        <h1>{inscrito ? '¡Inscripción confirmada!' : ausente ? 'Sin inscripción activa' : 'Pago en revisión'}</h1>
-        <p>DNI ••••{dni.slice(-4)}</p>
-        {inscrito ? <p className={s.resumen}><Ticket size={20} />{estado.tickets} {estado.tickets === 1 ? 'ticket aprobado' : 'tickets aprobados'}</p> :
-          <p>{ausente ? 'Verifica el DNI y el sorteo. Si ya enviaste tu pago, consulta con el organizador.' :
-            'Recibimos tu registro. Tus tickets se asignarán al aprobar el pago.'}</p>}
-      </div>}
-      {!ausente && <form onSubmit={enviar} autoComplete="off">
+        <p>Elige uno de los datos de tu registro para verificar si participas en el sorteo.</p>
+      </> : <Resultado estado={estado} tipo={tipo} valor={valor} />}
+      {(!estado || tieneFicha) && <form onSubmit={enviar} autoComplete="off">
         {estado ? <>
           <h3><LockKeyhole size={17} />Ver mi ficha completa</h3>
           <p>Usa el código privado del organizador para consultar tus datos, números de ticket y comprobantes.</p>
           <Campo etiqueta="Código privado" icono={<LockKeyhole />} type="password" required autoComplete="one-time-code" maxLength={24} disabled={ocupado}
             placeholder="XXXX-XXXX-XXXX-XXXX" value={codigo} onChange={e => setCodigo(e.target.value)} />
-        </> : <Campo etiqueta="Número de DNI" icono={<IdCard />} required inputMode="numeric" pattern="[0-9]{8}" maxLength={8} disabled={ocupado}
-          placeholder="8 dígitos" value={dni} onChange={e => setDni(e.target.value.replace(/\D/g, ''))} />}
+        </> : <CampoBusqueda tipo={tipo} valor={valor} cambiar={cambiar} ocupado={ocupado}
+          escribir={dato => { setValor(dato); setError(''); }} />}
         {error && <p role="alert">{error}</p>}
         <Boton type="submit" bloque tamano="lg" cargando={ocupado} icono={estado ? <LockKeyhole /> : <Search />}>
-          {estado ? 'Ver mi ficha' : 'Buscar por DNI'}
+          {estado ? 'Ver mi ficha' : tipo === 'dni' ? 'Buscar por DNI' : 'Buscar por ' + criterios[tipo].texto.toLowerCase()}
         </Boton>
       </form>}
       {!estado && <p className={s.nota}><ShieldCheck size={19} />Tus datos y comprobantes están protegidos con un código privado.</p>}
     </>}
     {estado && <Boton variante="fantasma" bloque className={s.volver} icono={<ArrowLeft />} onClick={limpiar}>
-      {datos ? 'Cerrar ficha y consultar otro DNI' : 'Consultar otro DNI'}
+      {datos ? 'Cerrar ficha y volver a buscar' : estado.estado === 'ambiguo' ? 'Buscar por DNI' : 'Volver a buscar'}
     </Boton>}
   </section>;
 }
@@ -215,14 +256,14 @@ function Portal({ id }) {
   if (!sorteos) return <p role="status">Cargando sorteos…</p>;
   if (id || !sorteos.length) return <section className={s.lista}>
     <EstadoVacio titulo={id ? 'Sorteo no disponible' : 'No hay sorteos para consultar'}
-      texto={id ? 'Revisa el enlace con el organizador del sorteo.' : 'Cuando se habilite la consulta, podrás verificar tu inscripción con tu DNI.'}>
+      texto={id ? 'Revisa el enlace con el organizador del sorteo.' : 'Cuando se habilite la consulta, podrás verificar tu inscripción con los datos de tu registro.'}>
       {sorteos.length ? <Boton to="/mi-sorteo">Ver sorteos disponibles</Boton> :
         <Boton to="/tienda" variante="secundario">Ver la tienda</Boton>}
     </EstadoVacio>
   </section>;
   return <section className={s.lista}>
     <h1>Elige tu sorteo</h1>
-    <p>Consulta tu inscripción con tu DNI. No necesitas una cuenta.</p>
+    <p>Busca por DNI, nombre, celular o número de operación. No necesitas una cuenta.</p>
     {sorteos.map(c => <Link className={s.opcion} key={c.id} to={'/mi-sorteo/' + c.id}>
       <Ticket /><span>{c.nombre}<small>{c.estado === 'abierto' ? 'Abierto' : 'Finalizado'}{c.fecha && ' · ' + calendario(c.fecha)}</small></span><ArrowRight />
     </Link>)}
