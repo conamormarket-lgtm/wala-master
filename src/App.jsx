@@ -316,7 +316,7 @@ const GlobalLayout = ({ children }) => {
   // redes: CAMPANAS.md).
   const esLinkEnBio = location.pathname.startsWith('/l/');
   const consultaSorteo = /^\/mi-sorteo(?:\/|$)/i.test(location.pathname);
-  const isIndependentRoute = location.pathname.startsWith('/regalos-con-amor') || esLinkEnBio || consultaSorteo;
+  const isIndependentRoute = location.pathname.startsWith('/regalos-con-amor') || esLinkEnBio;
 
   // Activar Heatmap Tracker globalmente (menos para admins: no son clientes y
   // su barra cambia la estructura de la página respecto a la del visitante).
@@ -327,10 +327,22 @@ const GlobalLayout = ({ children }) => {
     </Suspense>
   );
 
+  // La consulta conserva el marco de la tienda sin mapas de calor, rastreadores
+  // de navegación ni ventanas promocionales sobre los datos del participante.
+  if (consultaSorteo) {
+    return (
+      <div className="App">
+        <CabeceraDeTienda />
+        <main id="main-content-area">{children}</main>
+        <Suspense fallback={null}><Footer /></Suspense>
+      </div>
+    );
+  }
+
   if (isIndependentRoute) {
     return (
       <div className="App independent-app">
-        {!consultaSorteo && rastreoCalor}
+        {rastreoCalor}
         {/* El Link en bio sigue contando la página vista, como con el marco. */}
         {esLinkEnBio && <RouteTracker />}
         <main style={{ width: '100%', minHeight: '100vh', padding: 0, margin: 0 }}>

@@ -2,11 +2,17 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import {
-  ArrowLeft, ArrowUpRight, CalendarDays, CheckCircle2, Clock3, Download, FileText, Gift,
+  ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, Clock3, Download, FileText, IdCard,
   LockKeyhole, Search, ShieldCheck, Ticket, Trophy, X,
 } from 'lucide-react';
 import app from '../services/firebase/config';
-import { LogoWala } from '../componentes/kit/Marca';
+import Boton from '../componentes/kit/Boton';
+import { Campo } from '../componentes/kit/Formulario';
+import { Etiqueta } from '../componentes/kit/Etiquetas';
+import { EstadoVacio } from '../componentes/kit/Feedback';
+import { Destello, Puntos, Sello, Trazo } from '../componentes/kit/Marca';
+import { IconoWala } from '../componentes/kit/IconosWala';
+import { CARAS_KAPI_MINI } from '../componentes/kit/piezas/Flotantes';
 import { calendario, dinero, fecha, numero, rango } from './admin/sorteosManuales/modelo.mjs';
 import s from './MiSorteo.module.css';
 
@@ -23,20 +29,23 @@ function Campana({ campana, otras }) {
   const abierta = campana.estado === 'abierto';
   return <aside className={s.campana}>
     <div className={s.portada}>
-      <span className={s.etiqueta}><Ticket size={17} />{abierta ? 'Sorteo abierto' : 'Sorteo finalizado'}</span>
-      <h2>{campana.nombre}</h2>
-      {campana.fecha && <p><CalendarDays size={17} />{calendario(campana.fecha)}</p>}
       <div className={s.ilustracion} aria-hidden="true">
-        <span className={s.boleto}><Ticket size={44} strokeWidth={1.7} /></span>
-        <span className={s.regalo}><Gift size={83} strokeWidth={1.65} /></span>
-        <span className={s.estrella}>✦</span><span className={s.destello}>✦</span>
+        <Puntos className={s.puntos} />
+        <Destello className={s.estrella} /><Destello className={s.destello} />
+        <img src={CARAS_KAPI_MINI.feliz} alt="" width="132" height="132" />
+        <IconoWala nombre="regalo" tamano={56} girar={12} className={s.regalo} />
+      </div>
+      <div className={s.tituloCampana}>
+        <Etiqueta punto tono={abierta ? 'violeta' : 'neutro'}>{abierta ? 'Sorteo abierto' : 'Sorteo finalizado'}</Etiqueta>
+        <h2>{campana.nombre}</h2>
+        {campana.fecha && <p><CalendarDays size={17} />{calendario(campana.fecha)}</p>}
       </div>
     </div>
     {campana.premios.length > 0 && <div className={s.premios}>
       <h3><Trophy size={18} />Premios del sorteo</h3>
       <ul>{campana.premios.map((p, i) => <li key={i}><span>{p.nombre}</span><b>× {p.cantidad}</b></li>)}</ul>
     </div>}
-    {otras && <Link to="/mi-sorteo"><ArrowLeft size={16} />Elegir otro sorteo</Link>}
+    {otras && <div className={s.otras}><Boton to="/mi-sorteo" variante="fantasma" icono={<ArrowLeft />}>Elegir otro sorteo</Boton></div>}
   </aside>;
 }
 
@@ -65,8 +74,8 @@ function Comprobante({ acceso, pagoId }) {
       {archivo.type === 'application/pdf' ? <iframe src={url} title="Comprobante PDF" /> :
         <img src={url} alt="Comprobante de pago" />}
       <a href={url} download={'comprobante.' + archivo.type.split('/')[1]}><Download size={16} />Descargar</a>
-      <button onClick={() => { setArchivo(null); setUrl(''); }}><X size={16} />Ocultar</button>
-    </> : <button disabled={cargando} onClick={abrir}><FileText size={16} />{cargando ? 'Cargando…' : 'Ver comprobante'}</button>}
+      <Boton variante="fantasma" tamano="sm" icono={<X />} onClick={() => { setArchivo(null); setUrl(''); }}>Ocultar</Boton>
+    </> : <Boton variante="secundario" icono={<FileText />} cargando={cargando} onClick={abrir}>Ver comprobante</Boton>}
     {error && <p role="alert">{error}</p>}
   </div>;
 }
@@ -95,7 +104,9 @@ function Ficha({ datos, acceso, cerrado }) {
     </section>
     <h3>Historial de pagos</h3>
     {pagos.map(p => <article className={s.pago} key={p.id}>
-      <header><b>{p.metodo} · {dinero(p.centimos)}</b><span className={s[p.estado]}>{p.estado}</span></header>
+      <header><b>{p.metodo} · {dinero(p.centimos)}</b>
+        <Etiqueta tono={{ aprobado: 'exito', pendiente: 'aviso', rechazado: 'peligro' }[p.estado]}>{p.estado}</Etiqueta>
+      </header>
       <p>{fecha(p.creado)} (Lima)</p>
       {p.operacion && <p>Operación {p.operacion}</p>}
       <p>{p.desde ? 'Tickets ' + rango(p) : 'Tickets solicitados · ' + p.cantidad}</p>
@@ -135,11 +146,10 @@ function Consulta({ campana, limpiar }) {
   return <section className={s.consulta} aria-label="Consulta de inscripción">
     {datos ? <Ficha datos={datos} acceso={acceso} cerrado={campana.estado === 'cerrado'} /> : <>
       {!estado ? <>
-        <div className={s.icono}><Search size={26} /></div>
-        <h1>Consulta tu inscripción</h1>
+        <h1>Consulta tu <span className={s.subrayado}>inscripción<Trazo className={s.trazo} /></span></h1>
         <p>Ingresa el DNI con el que te registraste para verificar si participas en este sorteo.</p>
       </> : <div role="status">
-        <div className={s.icono}>{inscrito ? <CheckCircle2 /> : ausente ? <Search /> : <Clock3 />}</div>
+        <Sello tamano={48} className={s.icono}>{inscrito ? <CheckCircle2 /> : ausente ? <Search /> : <Clock3 />}</Sello>
         <h1>{inscrito ? '¡Inscripción confirmada!' : ausente ? 'Sin inscripción activa' : 'Pago en revisión'}</h1>
         <p>DNI ••••{dni.slice(-4)}</p>
         {inscrito ? <p className={s.resumen}><Ticket size={20} />{estado.tickets} {estado.tickets === 1 ? 'ticket aprobado' : 'tickets aprobados'}</p> :
@@ -150,17 +160,20 @@ function Consulta({ campana, limpiar }) {
         {estado ? <>
           <h3><LockKeyhole size={17} />Ver mi ficha completa</h3>
           <p>Usa el código privado del organizador para consultar tus datos, números de ticket y comprobantes.</p>
-          <label>Código privado<input type="password" required autoComplete="one-time-code" maxLength={24} disabled={ocupado}
-            placeholder="XXXX-XXXX-XXXX-XXXX" value={codigo} onChange={e => setCodigo(e.target.value)} /></label>
-        </> : <label>Número de DNI<input required inputMode="numeric" pattern="[0-9]{8}" maxLength={8} disabled={ocupado}
-          placeholder="8 dígitos" value={dni} onChange={e => setDni(e.target.value.replace(/\D/g, ''))} /></label>}
+          <Campo etiqueta="Código privado" icono={<LockKeyhole />} type="password" required autoComplete="one-time-code" maxLength={24} disabled={ocupado}
+            placeholder="XXXX-XXXX-XXXX-XXXX" value={codigo} onChange={e => setCodigo(e.target.value)} />
+        </> : <Campo etiqueta="Número de DNI" icono={<IdCard />} required inputMode="numeric" pattern="[0-9]{8}" maxLength={8} disabled={ocupado}
+          placeholder="8 dígitos" value={dni} onChange={e => setDni(e.target.value.replace(/\D/g, ''))} />}
         {error && <p role="alert">{error}</p>}
-        <button type="submit" className={s.accion} disabled={ocupado}>{estado ? <LockKeyhole size={18} /> : <Search size={19} />}
-          {ocupado ? 'Consultando…' : estado ? 'Ver mi ficha' : 'Buscar por DNI'}</button>
+        <Boton type="submit" bloque tamano="lg" cargando={ocupado} icono={estado ? <LockKeyhole /> : <Search />}>
+          {estado ? 'Ver mi ficha' : 'Buscar por DNI'}
+        </Boton>
       </form>}
       {!estado && <p className={s.nota}><ShieldCheck size={19} />Tus datos y comprobantes están protegidos con un código privado.</p>}
     </>}
-    {estado && <button className={s.volver} onClick={limpiar}><ArrowLeft size={16} />{datos ? 'Cerrar ficha y consultar otro DNI' : 'Consultar otro DNI'}</button>}
+    {estado && <Boton variante="fantasma" bloque className={s.volver} icono={<ArrowLeft />} onClick={limpiar}>
+      {datos ? 'Cerrar ficha y consultar otro DNI' : 'Consultar otro DNI'}
+    </Boton>}
   </section>;
 }
 
@@ -181,28 +194,31 @@ function Portal({ id }) {
     <Campana campana={campana} otras={sorteos.length > 1} />
     <Consulta campana={campana} key={sesion} limpiar={limpiar} />
   </div>;
+  if (error) return <section className={s.lista} role="alert">
+    <EstadoVacio titulo="No se pudo cargar el portal" texto={error}>
+      <Boton onClick={() => { setError(''); setIntento(n => n + 1); }}>Reintentar</Boton>
+    </EstadoVacio>
+  </section>;
+  if (!sorteos) return <p role="status">Cargando sorteos…</p>;
+  if (id || !sorteos.length) return <section className={s.lista}>
+    <EstadoVacio titulo={id ? 'Sorteo no disponible' : 'No hay sorteos para consultar'}
+      texto={id ? 'Revisa el enlace con el organizador del sorteo.' : 'Cuando se habilite la consulta, podrás verificar tu inscripción con tu DNI.'}>
+      {sorteos.length ? <Boton to="/mi-sorteo">Ver sorteos disponibles</Boton> :
+        <Boton to="/tienda" variante="secundario">Ver la tienda</Boton>}
+    </EstadoVacio>
+  </section>;
   return <section className={s.lista}>
-    {error ? <><p role="alert">{error}</p><button onClick={() => { setError(''); setIntento(n => n + 1); }}>Reintentar</button></> :
-      !sorteos ? <p role="status">Cargando sorteos…</p> : id || !sorteos.length ? <>
-        <h1>{id ? 'Sorteo no disponible' : 'No hay sorteos para consultar'}</h1>
-        <p>Verifica el enlace con el organizador del sorteo.</p>
-        {!!sorteos.length && <Link to="/mi-sorteo">Ver sorteos disponibles</Link>}
-      </> : <>
-        <h1>Elige tu sorteo</h1>
-        <p>Consulta tu inscripción con tu DNI. No necesitas una cuenta.</p>
-        {sorteos.map(c => <Link className={s.opcion} key={c.id} to={'/mi-sorteo/' + c.id}>
-          <Ticket /><span>{c.nombre}<small>{c.estado === 'abierto' ? 'Abierto' : 'Finalizado'} · {calendario(c.fecha)}</small></span><ArrowUpRight />
-        </Link>)}
-      </>}
+    <h1>Elige tu sorteo</h1>
+    <p>Consulta tu inscripción con tu DNI. No necesitas una cuenta.</p>
+    {sorteos.map(c => <Link className={s.opcion} key={c.id} to={'/mi-sorteo/' + c.id}>
+      <Ticket /><span>{c.nombre}<small>{c.estado === 'abierto' ? 'Abierto' : 'Finalizado'}{c.fecha && ' · ' + calendario(c.fecha)}</small></span><ArrowRight />
+    </Link>)}
   </section>;
 }
 
 export default function MiSorteo() {
   const { id } = useParams();
   return <div className={s.pagina + ' ph-no-capture'} data-clarity-mask="true" translate="no">
-    <header className={s.barra}><Link to="/" aria-label="Walá, inicio"><LogoWala tamano={30} /></Link>
-      <Link to="/">Ir a la tienda <ArrowUpRight size={16} /></Link></header>
-    <div className={s.centro}><Portal key={id || ''} id={id} /></div>
-    <footer>Walá · Sorteos <Link to="/politicas-privacidad">Privacidad</Link></footer>
+    <Portal key={id || ''} id={id} />
   </div>;
 }
