@@ -83,6 +83,7 @@
 .otras { padding: 0 .5rem 1rem; text-align: center; }
 
 .lista, .consulta { padding: clamp(1.4rem, 3.3vw, 2.5rem); }
+.consulta { scroll-margin-top: calc(var(--altura-cabecera) + 1rem); }
 .lista { max-width: 34rem; margin: auto; }
 .lista h3 { font-size: 1.5rem; margin-bottom: .75rem; }
 .opcion {

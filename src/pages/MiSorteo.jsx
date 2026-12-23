@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import {
@@ -115,7 +115,8 @@ function Ficha({ datos, acceso, cerrado }) {
   </>;
 }
 
-function Consulta({ campana, limpiar }) {
+function Consulta({ campana, limpiar, sesion }) {
+  const inicio = useRef(null);
   const [dni, setDni] = useState('');
   const [codigo, setCodigo] = useState('');
   const [estado, setEstado] = useState(null);
@@ -125,6 +126,18 @@ function Consulta({ campana, limpiar }) {
   const acceso = { id: campana.id, dni, codigo };
   const inscrito = estado?.estado === 'inscrito';
   const ausente = estado?.estado === 'sin_registro';
+
+  // Al cambiar de paso, el teclado y la cabecera fija pueden dejar el resultado
+  // por encima del área visible. Conserva la posición si ya se ve el inicio.
+  useLayoutEffect(() => {
+    if (!estado && !sesion) return;
+    const panel = inicio.current;
+    const margen = parseFloat(getComputedStyle(panel).scrollMarginTop);
+    if (panel.getBoundingClientRect().top < margen) {
+      panel.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+  }, [estado, datos, sesion]);
+
   useEffect(() => {
     if (!estado) return;
     const timer = setTimeout(limpiar, 5 * 60 * 1000);
@@ -143,7 +156,7 @@ function Consulta({ campana, limpiar }) {
     } catch (err) { setError(mensaje(err)); }
     finally { setOcupado(false); }
   }
-  return <section className={s.consulta} aria-label="Consulta de inscripción">
+  return <section ref={inicio} className={s.consulta} aria-label="Consulta de inscripción">
     {datos ? <Ficha datos={datos} acceso={acceso} cerrado={campana.estado === 'cerrado'} /> : <>
       {!estado ? <>
         <h1>Consulta tu <span className={s.subrayado}>inscripción<Trazo className={s.trazo} /></span></h1>
@@ -192,7 +205,7 @@ function Portal({ id }) {
   const campana = id ? sorteos?.find(sorteo => sorteo.id === id) : sorteos?.length === 1 && sorteos[0];
   if (campana) return <div className={s.panel}>
     <Campana campana={campana} otras={sorteos.length > 1} />
-    <Consulta campana={campana} key={sesion} limpiar={limpiar} />
+    <Consulta campana={campana} key={sesion} sesion={sesion} limpiar={limpiar} />
   </div>;
   if (error) return <section className={s.lista} role="alert">
     <EstadoVacio titulo="No se pudo cargar el portal" texto={error}>
