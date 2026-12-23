@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("node:crypto");
+const { configurarPortal, emitirCodigo, descargar } = require("./consultaSorteoManual");
 const { permisosDelPanel, permisosAlcanzan } = require("./adminAuth");
 const { https: { HttpsError } } = require("firebase-functions");
 
@@ -179,7 +180,7 @@ async function registrar(db, bucket, ref, d, usuario) {
       if (d.aprobado === true) Object.assign(registro, aprobar(tx, ref, s, pago, usuario));
       tx.create(pagoRef, registro);
       for (const lock of locks) tx.create(lock, { pagoId: pagoRef.id });
-      tx.set(persona, { nombre: pago.nombre, celular: pago.celular, activos: (titular.data()?.activos || 0) + 1 });
+      tx.set(persona, { nombre: pago.nombre, celular: pago.celular, activos: (titular.data()?.activos || 0) + 1 }, { merge: true });
       tx.update(ref, {
         registros: registro.numero, pendientes: s.pendientes + (registro.estado === "pendiente" ? 1 : 0),
         revision: s.revision + 1,
@@ -311,6 +312,8 @@ function crearServicio({ db, bucket, ...motor }) {
     }
     const ref = raiz.doc(id(d?.id));
     switch (d.accion) {
+      case "portal": return configurarPortal(db, ref, d, usuario);
+      case "codigo": return emitirCodigo(db, ref, d, usuario);
       case "crear":
         await db.runTransaction(async tx => {
           const snap = await tx.get(ref);
@@ -350,10 +353,7 @@ function crearServicio({ db, bucket, ...motor }) {
       case "comprobante": {
         const pagoRef = ref.collection("pagos").doc(id(d.pagoId));
         const archivo = (await pagoRef.get()).data()?.archivo;
-        exigir(archivo?.ruta.startsWith([ROOT, ref.id, pagoRef.id, ""].join("/")), "Sin comprobante.", "not-found");
-        const [bytes] = await bucket().file(archivo.ruta).download();
-        exigir(sha(bytes) === archivo.hash, "No se pudo verificar el archivo.", "data-loss");
-        return { base64: bytes.toString("base64"), tipo: archivo.tipo };
+        return descargar(bucket, ref.id, pagoRef.id, archivo);
       }
       case "cerrar": return cerrar(db, ref, d, usuario, motor);
       default: throw new HttpsError("invalid-argument", "Acción desconocida.");

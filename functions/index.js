@@ -78,6 +78,9 @@ exports.sorteosManualesAdmin = functions
   .https.onCall(require("./sorteosManuales").crearServicio({
     db, bucket: () => admin.storage().bucket(), crearDrbgSha256, elegirGanadoresPonderado,
   }));
+exports.consultarSorteoManual = functions
+  .runWith({ memory: "512MB", timeoutSeconds: 60 })
+  .https.onCall(require("./consultaSorteoManual").crearConsulta({ db, bucket: () => admin.storage().bucket() }));
 const PORTAL_USERS_COLLECTION = "portal_clientes_users";
 
 // Configuración de la ruleta. El doc puede no existir: normalizarConfig() da los

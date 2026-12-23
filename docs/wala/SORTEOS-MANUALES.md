@@ -26,6 +26,15 @@ Al crear o editar un sorteo abierto puedes indicar el precio de costo, el precio
 
 El panel **Precios y proveedores** conserva la información después del cierre. Calcula cada total multiplicando el precio unitario por la cantidad y muestra **Por completar** si falta algún precio de ese tipo. Estos datos son internos. No afectan la recaudación, la entrega de premios ni los informes de ganadores.
 
+## Portal de participantes
+
+1. Abre la campaña y elige **Portal público → Activar consulta pública**. Por defecto, todos los sorteos permanecen privados. Una campaña publicada aparece en `/mi-sorteo` y tiene un enlace propio en `/mi-sorteo/{id}`. El portal muestra su nombre, fecha, estado y premios. Se puede activar o desactivar incluso tras el cierre.
+2. Comparte el enlace general o utiliza **Copiar enlace** para el sorteo específico. No se requiere cuenta. Cualquiera que conozca un DNI de ocho dígitos puede consultar si la inscripción está confirmada, en revisión o sin registro activo, y cuántos tickets están aprobados. Si todos los pagos fueron rechazados, no hay inscripción activa.
+3. Para ver el detalle, verifica la identidad del titular y abre **Participantes → Ver pagos → Código de consulta → Generar código privado**. Entrega el código por un canal privado al titular. Walá no lo envía automáticamente. El código vence en 24 horas, solo se muestra al generarlo y se reemplaza al emitir otro. Desactivar la consulta invalida todos los códigos de la campaña.
+4. Con el DNI y el código se abre la ficha con datos personales, fecha de registro, tickets, pagos, comprobantes y el premio obtenido, si corresponde. La ficha se cierra a los cinco minutos. No se incluyen datos de otros participantes, correos del equipo, notas internas, costos ni proveedores.
+
+La función pública `consultarSorteoManual` filtra los campos en el servidor y limita las consultas por IP. No guarda el DNI en la URL. Cada acceso al comprobante verifica el código, el sorteo y el titular del pago. Para publicar, actualizar `sorteosManualesAdmin` y `consultarSorteoManual` antes de entregar la interfaz. La colección y los archivos siguen sin acceso directo desde el navegador.
+
 ## Datos y publicación
 
 - Se usa la callable `sorteosManualesAdmin`. La colección exclusiva `sorteos_manuales` tiene subcolecciones `personas`, `pagos` y `reservas`. Cada movimiento cambia la revisión de la campaña. Los listados se consultan en bloques de 300 y se comprueba la revisión antes de imprimir.

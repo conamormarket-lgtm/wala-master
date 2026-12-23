@@ -2,11 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft, ArrowRight, CalendarDays, ChevronLeft, ChevronRight, CircleDollarSign,
-  Clock3, FileText, Pencil, Plus, Printer, RefreshCw, Search, Ticket, Trophy, Users,
+  Clock3, FileText, Globe, KeyRound, Pencil, Plus, Printer, RefreshCw, Search, Ticket, Trophy, Users,
 } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { puedeVer } from '../../../componentes/kit/adaptadoresAdmin';
 import { llamar, leerArchivo } from './api';
+import { CodigoConsulta, Portal } from './Portal';
 import { Campana, DetallePago, Dialogo, Finalizar, Registro, Salida } from './Formularios';
 import { calendario, dinero, fecha, filtrar, filtrosVacios, incorporar, leerDetalle, metodos, numero, puestos, rango, resumen, rotuloPremios, totalPremios } from './modelo.mjs';
 import s from './Sorteos.module.css';
@@ -150,10 +151,11 @@ function Tabla({ personas, lista, abrir, pagina, setPagina }) {
   </>;
 }
 
-function Persona({ persona, pagos, abrir, abierto }) {
+function Persona({ persona, pagos, abrir, abierto, portalActivo }) {
   return <div className={s.ficha}>
     <h3>{persona.nombre}</h3>
     <p>DNI {persona.dni} · Cel. {persona.celular}</p>
+    {portalActivo && <button onClick={() => abrir('codigo', persona)}><KeyRound size={16} /> Código de consulta</button>}
     <h3>Historial completo</h3>
     {pagos.filter(p => p.dni === persona.dni).map(p => <button key={p.id} className={s.movimiento} onClick={() => abrir('pago', p)}>
       <span>{dinero(p.centimos)} · {p.metodo}<small>{fecha(p.creado)} · Tickets {rango(p)}</small></span>
@@ -164,7 +166,8 @@ function Persona({ persona, pagos, abrir, abierto }) {
 }
 
 const titulos = { crear: 'Nuevo sorteo', editar: 'Editar sorteo', persona: 'Participante', pago: 'Detalle del pago',
-  registrar: 'Registrar participante', cerrar: 'Finalizar sorteo', salida: 'Imprimir y exportar' };
+  registrar: 'Registrar participante', cerrar: 'Finalizar sorteo', salida: 'Imprimir y exportar',
+  portal: 'Portal público', codigo: 'Código de consulta' };
 
 function Panel({ id }) {
   const navegar = useNavigate();
@@ -221,6 +224,10 @@ function Panel({ id }) {
         setMensaje(result.estado === 'aprobado' ? 'Pago aprobado y tickets emitidos.' : 'Pago registrado. Queda pendiente de revisión.');
       } else if (accion === 'revisar') setMensaje('Pago ' + result.estado + '.');
       else if (accion === 'editar') setMensaje('Cambios guardados.');
+      else if (accion === 'portal') {
+        if (result.activo) abrir('portal');
+        setMensaje(result.activo ? 'Consulta pública activada.' : 'Consulta pública desactivada.');
+      }
       const actualizados = incorporar(datos, result);
       if (actualizados) {
         setDatos(actualizados);
@@ -250,6 +257,7 @@ function Panel({ id }) {
           {abierto && <button aria-label="Editar sorteo" onClick={() => abrir('editar')}><Pencil size={15} /></button>}
         </div><p>{calendario(campana.fecha)} {campana.premio && ' · ' + rotuloPremios(campana)}</p></div>
         <div className={s.acciones}>
+          <button onClick={() => abrir('portal')}><Globe size={17} /> Portal público{campana.portalActivo ? ' · Activo' : ''}</button>
           <button onClick={() => abrir('salida')} disabled={!pagos.length}><Printer size={17} /> Imprimir y exportar</button>
           {abierto && <button className={s.principal} onClick={() => abrir('registrar')}><Plus size={17} /> Registrar participante</button>}
         </div>
@@ -287,7 +295,9 @@ function Panel({ id }) {
     {tipo && <Dialogo key={tipo} titulo={titulos[tipo]} ocupado={ocupado} cerrar={() => abrir()} error={error}>
       {['crear', 'editar'].includes(tipo) && <Campana actual={campana} guardar={guardar} />}
       {tipo === 'registrar' && <Registro campana={campana} personas={todos.personas} guardar={guardar} inicial={objeto} />}
-      {tipo === 'persona' && <Persona persona={objeto} pagos={pagos} abierto={abierto} abrir={abrir} />}
+      {tipo === 'portal' && <Portal campana={campana} guardar={guardar} />}
+      {tipo === 'codigo' && <CodigoConsulta campana={campana} persona={objeto} ejecutar={ejecutar} />}
+      {tipo === 'persona' && <Persona persona={objeto} pagos={pagos} abierto={abierto} abrir={abrir} portalActivo={campana.portalActivo} />}
       {tipo === 'pago' && <DetallePago campana={campana} pago={objeto} guardar={guardar} />}
       {tipo === 'cerrar' && <Finalizar campana={campana} totales={todos} guardar={guardar} />}
       {tipo === 'salida' && <Salida campana={campana} pagos={pagos} visibles={visibles} hayFiltros={hayFiltros} ejecutar={ejecutar} />}

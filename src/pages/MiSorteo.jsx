@@ -1,0 +1,208 @@
+import React, { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import {
+  ArrowLeft, ArrowUpRight, CalendarDays, CheckCircle2, Clock3, Download, FileText, Gift,
+  LockKeyhole, Search, ShieldCheck, Ticket, Trophy, X,
+} from 'lucide-react';
+import app from '../services/firebase/config';
+import { LogoWala } from '../componentes/kit/Marca';
+import { calendario, dinero, fecha, numero, rango } from './admin/sorteosManuales/modelo.mjs';
+import s from './MiSorteo.module.css';
+
+const consultar = async (accion, datos = {}) =>
+  (await httpsCallable(getFunctions(app), 'consultarSorteoManual')({ accion, ...datos })).data;
+
+function mensaje(error) {
+  return ['functions/permission-denied', 'functions/resource-exhausted', 'functions/not-found',
+    'functions/invalid-argument'].includes(error.code) ? error.message :
+    'No pudimos completar la consulta. Revisa tu conexión e inténtalo de nuevo.';
+}
+
+function Campana({ campana, otras }) {
+  const abierta = campana.estado === 'abierto';
+  return <aside className={s.campana}>
+    <div className={s.portada}>
+      <span className={s.etiqueta}><Ticket size={17} />{abierta ? 'Sorteo abierto' : 'Sorteo finalizado'}</span>
+      <h2>{campana.nombre}</h2>
+      {campana.fecha && <p><CalendarDays size={17} />{calendario(campana.fecha)}</p>}
+      <div className={s.ilustracion} aria-hidden="true">
+        <span className={s.boleto}><Ticket size={44} strokeWidth={1.7} /></span>
+        <span className={s.regalo}><Gift size={83} strokeWidth={1.65} /></span>
+        <span className={s.estrella}>✦</span><span className={s.destello}>✦</span>
+      </div>
+    </div>
+    {campana.premios.length > 0 && <div className={s.premios}>
+      <h3><Trophy size={18} />Premios del sorteo</h3>
+      <ul>{campana.premios.map((p, i) => <li key={i}><span>{p.nombre}</span><b>× {p.cantidad}</b></li>)}</ul>
+    </div>}
+    {otras && <Link to="/mi-sorteo"><ArrowLeft size={16} />Elegir otro sorteo</Link>}
+  </aside>;
+}
+
+function Comprobante({ acceso, pagoId }) {
+  const [cargando, setCargando] = useState(false);
+  const [error, setError] = useState('');
+  const [archivo, setArchivo] = useState(null);
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    if (!archivo) return;
+    const enlace = URL.createObjectURL(archivo);
+    setUrl(enlace);
+    return () => URL.revokeObjectURL(enlace);
+  }, [archivo]);
+  async function abrir() {
+    setError('');
+    setCargando(true);
+    try {
+      const { base64, tipo } = await consultar('comprobante', { ...acceso, pagoId });
+      setArchivo(new Blob([Uint8Array.from(atob(base64), c => c.charCodeAt(0))], { type: tipo }));
+    } catch (e) { setError(mensaje(e)); }
+    finally { setCargando(false); }
+  }
+  return <div className={s.comprobante}>
+    {archivo && url ? <>
+      {archivo.type === 'application/pdf' ? <iframe src={url} title="Comprobante PDF" /> :
+        <img src={url} alt="Comprobante de pago" />}
+      <a href={url} download={'comprobante.' + archivo.type.split('/')[1]}><Download size={16} />Descargar</a>
+      <button onClick={() => { setArchivo(null); setUrl(''); }}><X size={16} />Ocultar</button>
+    </> : <button disabled={cargando} onClick={abrir}><FileText size={16} />{cargando ? 'Cargando…' : 'Ver comprobante'}</button>}
+    {error && <p role="alert">{error}</p>}
+  </div>;
+}
+
+function Ficha({ datos, acceso, cerrado }) {
+  const { nombre, dni, celular, ganador, pagos } = datos;
+  const aprobados = pagos.filter(p => p.estado === 'aprobado');
+  const tickets = aprobados.reduce((n, p) => n + p.cantidad, 0);
+  const total = aprobados.reduce((n, p) => n + p.centimos, 0);
+  const registro = pagos.find(p => p.estado !== 'rechazado');
+  return <>
+    <div className={s.titulo}><ShieldCheck size={25} />Ficha privada</div>
+    <h1>{nombre}</h1>
+    <small>Por privacidad, la ficha se cierra después de 5 minutos.</small>
+    <dl className={s.datos}>
+      <div><dt>DNI</dt><dd>{dni}</dd></div>
+      <div><dt>Celular</dt><dd>{celular}</dd></div>
+      {registro && <div><dt>Registro (Lima)</dt><dd>{fecha(registro.creado)}</dd></div>}
+      <div><dt>Total aprobado</dt><dd>{dinero(total)}</dd></div>
+    </dl>
+    {ganador ? <p className={s.ganador}><Trophy size={20} />¡Ganaste! {ganador.premio} · Ticket #{numero(ganador.ticket)}</p> :
+      cerrado && <p>El sorteo terminó. Ninguno de tus tickets resultó ganador.</p>}
+    <section className={s.tickets}>
+      <h3><Ticket size={19} />Tus tickets aprobados ({tickets})</h3>
+      {tickets ? <div>{aprobados.map(p => <b key={p.id}>{rango(p)}</b>)}</div> : <p>Aún no tienes tickets aprobados.</p>}
+    </section>
+    <h3>Historial de pagos</h3>
+    {pagos.map(p => <article className={s.pago} key={p.id}>
+      <header><b>{p.metodo} · {dinero(p.centimos)}</b><span className={s[p.estado]}>{p.estado}</span></header>
+      <p>{fecha(p.creado)} (Lima)</p>
+      {p.operacion && <p>Operación {p.operacion}</p>}
+      <p>{p.desde ? 'Tickets ' + rango(p) : 'Tickets solicitados · ' + p.cantidad}</p>
+      {p.comprobante && <Comprobante pagoId={p.id} acceso={acceso} />}
+    </article>)}
+  </>;
+}
+
+function Consulta({ campana, limpiar }) {
+  const [dni, setDni] = useState('');
+  const [codigo, setCodigo] = useState('');
+  const [estado, setEstado] = useState(null);
+  const [datos, setDatos] = useState(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState('');
+  const acceso = { id: campana.id, dni, codigo };
+  const inscrito = estado?.estado === 'inscrito';
+  const ausente = estado?.estado === 'sin_registro';
+  useEffect(() => {
+    if (!estado) return;
+    const timer = setTimeout(limpiar, 5 * 60 * 1000);
+    window.addEventListener('pagehide', limpiar);
+    return () => { clearTimeout(timer); window.removeEventListener('pagehide', limpiar); };
+  }, [estado, datos, limpiar]);
+
+  async function enviar(e) {
+    e.preventDefault();
+    if (ocupado) return;
+    setOcupado(true);
+    setError('');
+    try {
+      if (estado) setDatos(await consultar('ficha', acceso));
+      else setEstado(await consultar('estado', { id: campana.id, dni }));
+    } catch (err) { setError(mensaje(err)); }
+    finally { setOcupado(false); }
+  }
+  return <section className={s.consulta} aria-label="Consulta de inscripción">
+    {datos ? <Ficha datos={datos} acceso={acceso} cerrado={campana.estado === 'cerrado'} /> : <>
+      {!estado ? <>
+        <div className={s.icono}><Search size={26} /></div>
+        <h1>Consulta tu inscripción</h1>
+        <p>Ingresa el DNI con el que te registraste para verificar si participas en este sorteo.</p>
+      </> : <div role="status">
+        <div className={s.icono}>{inscrito ? <CheckCircle2 /> : ausente ? <Search /> : <Clock3 />}</div>
+        <h1>{inscrito ? '¡Inscripción confirmada!' : ausente ? 'Sin inscripción activa' : 'Pago en revisión'}</h1>
+        <p>DNI ••••{dni.slice(-4)}</p>
+        {inscrito ? <p className={s.resumen}><Ticket size={20} />{estado.tickets} {estado.tickets === 1 ? 'ticket aprobado' : 'tickets aprobados'}</p> :
+          <p>{ausente ? 'Verifica el DNI y el sorteo. Si ya enviaste tu pago, consulta con el organizador.' :
+            'Recibimos tu registro. Tus tickets se asignarán al aprobar el pago.'}</p>}
+      </div>}
+      {!ausente && <form onSubmit={enviar} autoComplete="off">
+        {estado ? <>
+          <h3><LockKeyhole size={17} />Ver mi ficha completa</h3>
+          <p>Usa el código privado del organizador para consultar tus datos, números de ticket y comprobantes.</p>
+          <label>Código privado<input type="password" required autoComplete="one-time-code" maxLength={24} disabled={ocupado}
+            placeholder="XXXX-XXXX-XXXX-XXXX" value={codigo} onChange={e => setCodigo(e.target.value)} /></label>
+        </> : <label>Número de DNI<input required inputMode="numeric" pattern="[0-9]{8}" maxLength={8} disabled={ocupado}
+          placeholder="8 dígitos" value={dni} onChange={e => setDni(e.target.value.replace(/\D/g, ''))} /></label>}
+        {error && <p role="alert">{error}</p>}
+        <button type="submit" className={s.accion} disabled={ocupado}>{estado ? <LockKeyhole size={18} /> : <Search size={19} />}
+          {ocupado ? 'Consultando…' : estado ? 'Ver mi ficha' : 'Buscar por DNI'}</button>
+      </form>}
+      {!estado && <p className={s.nota}><ShieldCheck size={19} />Tus datos y comprobantes están protegidos con un código privado.</p>}
+    </>}
+    {estado && <button className={s.volver} onClick={limpiar}><ArrowLeft size={16} />{datos ? 'Cerrar ficha y consultar otro DNI' : 'Consultar otro DNI'}</button>}
+  </section>;
+}
+
+function Portal({ id }) {
+  const [sorteos, setSorteos] = useState(null);
+  const [error, setError] = useState('');
+  const [intento, setIntento] = useState(0);
+  const [sesion, setSesion] = useState(0);
+  const limpiar = React.useCallback(() => setSesion(n => n + 1), []);
+  useEffect(() => {
+    let vigente = true;
+    consultar('sorteos').then(lista => { if (vigente) setSorteos(lista); })
+      .catch(e => { if (vigente) setError(mensaje(e)); });
+    return () => { vigente = false; };
+  }, [intento]);
+  const campana = id ? sorteos?.find(sorteo => sorteo.id === id) : sorteos?.length === 1 && sorteos[0];
+  if (campana) return <div className={s.panel}>
+    <Campana campana={campana} otras={sorteos.length > 1} />
+    <Consulta campana={campana} key={sesion} limpiar={limpiar} />
+  </div>;
+  return <section className={s.lista}>
+    {error ? <><p role="alert">{error}</p><button onClick={() => { setError(''); setIntento(n => n + 1); }}>Reintentar</button></> :
+      !sorteos ? <p role="status">Cargando sorteos…</p> : id || !sorteos.length ? <>
+        <h1>{id ? 'Sorteo no disponible' : 'No hay sorteos para consultar'}</h1>
+        <p>Verifica el enlace con el organizador del sorteo.</p>
+        {!!sorteos.length && <Link to="/mi-sorteo">Ver sorteos disponibles</Link>}
+      </> : <>
+        <h1>Elige tu sorteo</h1>
+        <p>Consulta tu inscripción con tu DNI. No necesitas una cuenta.</p>
+        {sorteos.map(c => <Link className={s.opcion} key={c.id} to={'/mi-sorteo/' + c.id}>
+          <Ticket /><span>{c.nombre}<small>{c.estado === 'abierto' ? 'Abierto' : 'Finalizado'} · {calendario(c.fecha)}</small></span><ArrowUpRight />
+        </Link>)}
+      </>}
+  </section>;
+}
+
+export default function MiSorteo() {
+  const { id } = useParams();
+  return <div className={s.pagina + ' ph-no-capture'} data-clarity-mask="true" translate="no">
+    <header className={s.barra}><Link to="/" aria-label="Walá, inicio"><LogoWala tamano={30} /></Link>
+      <Link to="/">Ir a la tienda <ArrowUpRight size={16} /></Link></header>
+    <div className={s.centro}><Portal key={id || ''} id={id} /></div>
+    <footer>Walá · Sorteos <Link to="/politicas-privacidad">Privacidad</Link></footer>
+  </div>;
+}

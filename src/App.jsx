@@ -201,6 +201,7 @@ const AdminRecompensas = lazy(() => import('./pages/admin/AdminRecompensas'));
 const AdminEnviosZonas = lazy(() => import('./pages/admin/AdminEnviosZonas'));
 const AdminSorteos = lazy(() => import('./pages/admin/AdminSorteos'));
 const SorteosManuales = lazy(() => import('./pages/admin/sorteosManuales/SorteosManuales'));
+const MiSorteo = lazy(() => import('./pages/MiSorteo'));
 const AdminSorteoDetalle = lazy(() => import('./pages/admin/AdminSorteoDetalle'));
 
 // Sorteo por suscripción (auto-débito): lista/editor de campañas + detalle.
@@ -314,7 +315,8 @@ const GlobalLayout = ({ children }) => {
   // de Regalos con amor y el Link en bio (/l/:slug, la página de la bio de las
   // redes: CAMPANAS.md).
   const esLinkEnBio = location.pathname.startsWith('/l/');
-  const isIndependentRoute = location.pathname.startsWith('/regalos-con-amor') || esLinkEnBio;
+  const consultaSorteo = /^\/mi-sorteo(?:\/|$)/i.test(location.pathname);
+  const isIndependentRoute = location.pathname.startsWith('/regalos-con-amor') || esLinkEnBio || consultaSorteo;
 
   // Activar Heatmap Tracker globalmente (menos para admins: no son clientes y
   // su barra cambia la estructura de la página respecto a la del visitante).
@@ -328,7 +330,7 @@ const GlobalLayout = ({ children }) => {
   if (isIndependentRoute) {
     return (
       <div className="App independent-app">
-        {rastreoCalor}
+        {!consultaSorteo && rastreoCalor}
         {/* El Link en bio sigue contando la página vista, como con el marco. */}
         {esLinkEnBio && <RouteTracker />}
         <main style={{ width: '100%', minHeight: '100vh', padding: 0, margin: 0 }}>
@@ -636,6 +638,7 @@ function App() {
                                   <Route path="/tienda-vendedor/:slug" element={<Navigate to="/tienda" replace />} />
                                   {/* Ofertas flash y el cofre diario: retirados el 2026-10-16. Un enlace viejo va a la tienda. */}
                                   <Route path="/ofertas" element={<Navigate to="/tienda" replace />} />
+                                  <Route path="/mi-sorteo/:id?" element={<MiSorteo />} />
                                   <Route path="/sorteos" element={<SorteosPage />} />
 
                                   {/* Sorteo específico por slug (compartible desde lives). */}

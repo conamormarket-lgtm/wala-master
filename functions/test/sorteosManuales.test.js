@@ -118,7 +118,7 @@ test("Se requieren los dos permisos del panel o un perfil equivalente", async ()
 const local = ["FIRESTORE_EMULATOR_HOST", "FIREBASE_STORAGE_EMULATOR_HOST"]
   .every(key => /^(localhost|127\.0\.0\.1):\d+$/.test(process.env[key] || ""));
 
-test("Emuladores: alta, comprobante, concurrencia, revisión, cierre y aislamiento", { skip: !local }, async () => {
+test("Emuladores: alta, comprobante, concurrencia, revisión, cierre y aislamiento", { skip: !local }, async t => {
   process.env.GCLOUD_PROJECT = "demo-wala";
   process.env.FIREBASE_CONFIG = JSON.stringify({ projectId: "demo-wala", storageBucket: "demo-wala.appspot.com" });
   const servicio = require("../index").sorteosManualesAdmin;
@@ -197,6 +197,68 @@ test("Emuladores: alta, comprobante, concurrencia, revisión, cierre y aislamien
     await assert.rejects(llamar("editar", { nombre: "Prueba local", premios: [], revision: fin.revision }), { code: "failed-precondition" });
     await assert.rejects(reg({ aprobado: true }), { code: "failed-precondition" });
     assert.equal((await db.doc("sorteos/" + id).get()).exists, false);
+    await t.test("Portal privado por defecto, cierre y consultas limitadas al titular", async () => {
+      const consulta = require("../index").consultarSorteoManual;
+      const anonimo = { rawRequest: { ip: randomUUID() } };
+      const ver = (accion, otros = {}) => consulta.run({ id, accion, dni: base.dni, ...otros }, anonimo);
+      const emitir = () => llamar("codigo", { dni: base.dni, celular: base.celular });
+      const publicar = async activo => llamar("portal", { activo, revision: (await llamar("detalle")).campana.revision });
+      assert(!(await ver("sorteos")).some(c => c.id === id));
+      await assert.rejects(ver("estado"), { code: "not-found" });
+      await assert.rejects(emitir(), { code: "not-found" });
+      await assert.rejects(ver("codigo"), { code: "invalid-argument" });
+      await assert.rejects(servicio.run({ id, accion: "portal", activo: true }, {}), { code: "unauthenticated" });
+      await publicar(true);
+      const publico = (await ver("sorteos")).find(c => c.id === id);
+      assert.deepEqual(Object.keys(publico).sort(), ["estado", "fecha", "id", "nombre", "premios"]);
+      assert.deepEqual(publico.premios[0], { nombre: "Bicicleta", cantidad: 1 });
+      await assert.rejects(ver("estado", { dni: "123" }), { code: "invalid-argument" });
+      assert.deepEqual(await ver("estado", { dni: "00000000" }), { estado: "sin_registro", tickets: 0 });
+      assert.deepEqual(await ver("estado"), { estado: "inscrito", tickets: 3 });
+      await assert.rejects(ver("ficha"), { code: "permission-denied" });
+      const anterior = await emitir();
+      const { codigo } = await emitir();
+      await assert.rejects(ver("ficha", anterior), { code: "permission-denied" });
+      await assert.rejects(ver("ficha", { dni: "88888888", codigo }), { code: "permission-denied" });
+      const privado = await ver("ficha", { codigo });
+      assert.equal(privado.nombre, base.nombre);
+      assert.equal(privado.pagos.length, 2);
+      assert.equal(privado.ganador.ticket, fin.resultado.ganadores.find(g => g.dni === base.dni).ticket);
+      assert.doesNotMatch(JSON.stringify(privado), /registradoPor|revisadoPor|cerradoPor|huella|archivo|proveedor|motivo|hash|88888888/);
+      await assert.rejects(ver("comprobante", { pagoId: b.id, codigo }), { code: "permission-denied" });
+      assert.equal((await ver("comprobante", { pagoId: a.id, codigo })).base64, png);
+      await publicar(false);
+      await assert.rejects(ver("ficha", { codigo }), { code: "not-found" });
+      await publicar(true);
+      await assert.rejects(ver("ficha", { codigo }), { code: "permission-denied" });
+      const expira = await emitir();
+      await db.doc("sorteos_manuales/" + id + "/personas/" + base.dni).update({ "consulta.vence": 1 });
+      await assert.rejects(ver("ficha", expira), { code: "permission-denied" });
+      await publicar(false);
+      assert.deepEqual((await llamar("detalle")).campana.resultado, fin.resultado);
+    });
+    await t.test("La consulta distingue pendientes, conserva la clave al sumar pagos y limita intentos", async () => {
+      const otro = randomUUID();
+      const consulta = require("../index").consultarSorteoManual;
+      const anonimo = { rawRequest: { ip: randomUUID() } };
+      const ver = (accion, otros = {}) => consulta.run({ id: otro, accion, dni: base.dni, ...otros }, anonimo);
+      await llamar("crear", { id: otro, nombre: "Prueba de consulta" });
+      await llamar("portal", { id: otro, activo: true, revision: 1 });
+      const pendiente = await reg({ id: otro });
+      assert.deepEqual(await ver("estado"), { estado: "pendiente", tickets: 0 });
+      const { codigo } = await llamar("codigo", { id: otro, dni: base.dni, celular: base.celular });
+      await reg({ id: otro, aprobado: true, nombre: "Maria Diaz" });
+      assert.deepEqual(await ver("estado"), { estado: "inscrito", tickets: 3 });
+      assert.equal((await ver("ficha", { codigo })).pagos[0].id, pendiente.id);
+      await llamar("portal", { id, activo: true, revision: (await llamar("detalle")).campana.revision });
+      const otroCodigo = await llamar("codigo", { id, dni: base.dni, celular: base.celular });
+      assert.notEqual(otroCodigo.codigo, codigo);
+      await assert.rejects(ver("ficha", { id, codigo }), { code: "permission-denied" });
+      await llamar("portal", { id, activo: false, revision: (await llamar("detalle")).campana.revision });
+      for (let n = 0; n < 10; n++) await assert.rejects(ver("ficha", { codigo: "errado" }), { code: "permission-denied" });
+      await assert.rejects(ver("ficha", { codigo }), { code: "resource-exhausted" });
+      await llamar("portal", { id: otro, activo: false, revision: 4 });
+    });
   } finally {
     await admin.app().delete();
   }
